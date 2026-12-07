@@ -1,0 +1,30 @@
+{
+  "folders": [
+    {
+      "name": "Spa POS - API",
+      "path": "apps/api"
+    },
+    {
+      "name": "Spa POS - Web",
+      "path": "apps/web"
+    }
+  ],
+  "settings": {
+    "typescript.preferences.importModuleSpecifier": "relative",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.eslint": "explicit",
+      "source.organizeImports": "explicit"
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "prisma.prisma",
+      "bradlc.vscode-tailwindcss",
+      "dbaeumer.vscode-eslint",
+      "esbenp.prettier-vscode",
+      "ms-azuretools.vscode-docker",
+      "ms-vscode.vscode-typescript-next"
+    ]
+  }
+}

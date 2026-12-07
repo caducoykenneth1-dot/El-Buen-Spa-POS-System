@@ -1,0 +1,41 @@
+import { Controller, Get, Post, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { PaymentsService } from './payments.service';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+
+@ApiTags('pos')
+@Controller('payments')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+export class PaymentsController {
+  constructor(private paymentsService: PaymentsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Get all payments' })
+  async findAll(
+    @Query('orderId') orderId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return this.paymentsService.findAll('', { orderId, dateFrom, dateTo });
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Add payment to order' })
+  async addPayment(@Body() data: any, @CurrentUser() user: any) {
+    return this.paymentsService.addPayment(data.orderId, user.branchId, data);
+  }
+
+  @Post(':orderId/refund')
+  @ApiOperation({ summary: 'Create refund' })
+  async refund(@Param('orderId') orderId: string, @Body() data: any, @CurrentUser() user: any) {
+    return this.paymentsService.refund(orderId, user.branchId, user.sub, data);
+  }
+
+  @Post('refunds/:refundId/approve')
+  @ApiOperation({ summary: 'Approve refund' })
+  async approveRefund(@Param('refundId') refundId: string, @CurrentUser() user: any) {
+    return this.paymentsService.approveRefund(refundId, user.branchId, user.sub);
+  }
+}

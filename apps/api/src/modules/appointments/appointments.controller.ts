@@ -1,0 +1,95 @@
+import { Controller, Get, Post, Patch, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { AppointmentsService } from './appointments.service';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+
+@ApiTags('appointments')
+@Controller('appointments')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+export class AppointmentsController {
+  constructor(private appointmentsService: AppointmentsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Get all appointments' })
+  @ApiQuery({ name: 'date', required: false })
+  @ApiQuery({ name: 'staffId', required: false })
+  @ApiQuery({ name: 'roomId', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  async findAll(
+    @Query('date') date?: string,
+    @Query('staffId') staffId?: string,
+    @Query('roomId') roomId?: string,
+    @Query('status') status?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @CurrentUser() user?: any,
+  ) {
+    return this.appointmentsService.findAll(user.branchId, { date, staffId, roomId, status, page, limit });
+  }
+
+  @Get('availability')
+  @ApiOperation({ summary: 'Get available time slots' })
+  @ApiQuery({ name: 'date', required: true })
+  @ApiQuery({ name: 'serviceId', required: true })
+  @ApiQuery({ name: 'staffId', required: false })
+  @ApiQuery({ name: 'roomId', required: false })
+  async getAvailability(
+    @Query('date') date: string,
+    @Query('serviceId') serviceId: string,
+    @Query('staffId') staffId?: string,
+    @Query('roomId') roomId?: string,
+    @CurrentUser() user?: any,
+  ) {
+    return this.appointmentsService.getAvailability(user.branchId, date, serviceId, staffId, roomId);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get appointment by ID' })
+  async findOne(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.appointmentsService.findById(id, user.branchId);
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Create appointment' })
+  async create(@Body() data: any, @CurrentUser() user: any) {
+    return this.appointmentsService.create(user.branchId, user.sub, data);
+  }
+
+  @Post(':id/status')
+  @ApiOperation({ summary: 'Update appointment status' })
+  async updateStatus(@Param('id') id: string, @Body() body: { status: string; reason?: string }, @CurrentUser() user: any) {
+    return this.appointmentsService.updateStatus(id, user.branchId, user.sub, body.status as any, body.reason);
+  }
+
+  @Post(':id/check-in')
+  @ApiOperation({ summary: 'Check in appointment' })
+  async checkIn(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.appointmentsService.checkIn(id, user.branchId, user.sub);
+  }
+
+  @Post(':id/start-service')
+  @ApiOperation({ summary: 'Start service' })
+  async startService(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.appointmentsService.startService(id, user.branchId, user.sub);
+  }
+
+  @Post(':id/complete')
+  @ApiOperation({ summary: 'Complete appointment' })
+  async complete(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.appointmentsService.complete(id, user.branchId, user.sub);
+  }
+
+  @Post(':id/cancel')
+  @ApiOperation({ summary: 'Cancel appointment' })
+  async cancel(@Param('id') id: string, @Body() body: { reason: string }, @CurrentUser() user: any) {
+    return this.appointmentsService.cancel(id, user.branchId, user.sub, body.reason);
+  }
+
+  @Post(':id/no-show')
+  @ApiOperation({ summary: 'Mark as no-show' })
+  async noShow(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.appointmentsService.noShow(id, user.branchId, user.sub);
+  }
+}
