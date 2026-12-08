@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-Your current Spa POS is a solid **full-stack foundation** (NestJS + React + Prisma + PostgreSQL) covering ~60% of the SRS requirements. The main gaps are **offline-first architecture**, **therapist rotation queue**, **hybrid session timer**, **editable payslip builder**, **AI summaries**, **manual expense logging**, and **daily uniform color theming**.
+Your current Spa POS is a solid **full-stack foundation** (NestJS + React + Prisma + MySQL) covering ~60% of the SRS requirements. The main gaps are **offline-first architecture**, **therapist rotation queue**, **hybrid session timer**, **editable payslip builder**, **AI summaries**, **manual expense logging**, and **daily uniform color theming**.
 
 ---
 

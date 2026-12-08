@@ -1,6 +1,6 @@
 # El Buen Massage Center POS
 
-A full-stack point-of-sale and operations system for massage and wellness businesses. The project is organized as a React web application, a NestJS API, and a PostgreSQL database managed with Prisma.
+A full-stack point-of-sale and operations system for massage and wellness businesses. The project is organized as a React web application, a NestJS API, and a MySQL database managed with Prisma.
 
 > **Development status:** Active development. The SRS describes the target system; not every requirement should be assumed complete. Verify functionality in the source code before relying on it.
 
@@ -23,7 +23,7 @@ A full-stack point-of-sale and operations system for massage and wellness busine
 | UI and state | Tailwind CSS, TanStack Query, Zustand |
 | API | NestJS 10, TypeScript |
 | Database access | Prisma ORM |
-| Database | PostgreSQL 16 |
+| Database | MySQL 8.4 |
 | Authentication | Passport and JWT |
 | Local development | Docker Compose |
 
@@ -67,7 +67,6 @@ spa-pos/
 │           ├── stores/              # Shared client-side state
 │           └── styles/              # Global styles
 ├── infra/
-│   ├── docker/init.sql              # PostgreSQL initialization
 │   └── nginx.conf                   # Nginx configuration
 ├── docker-compose.yml               # Local web, API, and database services
 ├── .env.example                     # Development environment template
@@ -80,7 +79,7 @@ spa-pos/
 1. The browser loads the React app from Vite on port `5173`.
 2. The frontend API client sends requests to the NestJS API on port `3001`.
 3. API routes use the `/api` prefix (for example, `/api/auth/login`).
-4. NestJS feature modules handle requests and use Prisma to access PostgreSQL.
+4. NestJS feature modules handle requests and use Prisma to access MySQL.
 5. Docker Compose starts the database, API, and web app for local development.
 
 ## Run locally with Docker
@@ -106,7 +105,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The API container waits for PostgreSQL, syncs the development schema, seeds initial development data, and starts the API. Follow its startup output with:
+The API container waits for MySQL, syncs the development schema, seeds initial development data, and starts the API. Follow its startup output with:
 
 ```powershell
 docker compose logs -f api
@@ -119,7 +118,8 @@ docker compose logs -f api
 | Web application | <http://localhost:5173> |
 | API | <http://localhost:3001> |
 | Swagger documentation | <http://localhost:3001/docs> |
-| PostgreSQL | `localhost:5432` |
+| phpMyAdmin database UI | <http://localhost:8080> |
+| MySQL | `localhost:3307` |
 
 The development database defaults are database `spa_pos`, user `spa_user`, and password `dev_password`. The seed script creates a development admin account:
 
@@ -129,6 +129,17 @@ Password: password123
 ```
 
 These are development-only credentials. Do not use them in a deployed environment.
+
+Open phpMyAdmin at <http://localhost:8080> and sign in with the MySQL application credentials:
+
+| Setting | Value |
+| --- | --- |
+| Server | `mysql` |
+| Username | `spa_user` |
+| Password | `DB_PASSWORD` from the project-root `.env` (default: `dev_password`) |
+| Database | `spa_pos` |
+
+The API and phpMyAdmin connect to MySQL over the Docker network. The host port `3307` is bound to this computer only.
 
 ### Stop the services
 
@@ -150,7 +161,7 @@ Docker Compose reads `.env` from the project root. `.env.example` documents the 
 
 | Variable | Purpose | Development default |
 | --- | --- | --- |
-| `DB_PASSWORD` | PostgreSQL password | `dev_password` |
+| `DB_PASSWORD` | MySQL application and root password | `dev_password` |
 | `JWT_SECRET` | Access-token signing key | Development fallback in Compose |
 | `JWT_EXPIRES_IN` | Access-token lifetime | `15m` |
 | `REFRESH_TOKEN_SECRET` | Refresh-token signing key | Development fallback in Compose |
