@@ -4,7 +4,7 @@ FROM node:20-alpine AS development
 WORKDIR /app
 
 # Install dependencies for native modules
-RUN apk add --no-cache python3 make g++ postgresql-client openssl
+RUN apk add --no-cache python3 make g++ openssl
 
 # Copy package files
 COPY apps/api/package*.json ./
@@ -31,7 +31,7 @@ FROM node:20-alpine AS production
 WORKDIR /app
 
 # Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init postgresql-client openssl
+RUN apk add --no-cache dumb-init openssl
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \

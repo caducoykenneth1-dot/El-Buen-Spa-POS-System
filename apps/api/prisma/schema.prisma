@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -257,7 +257,7 @@ model Role {
   id          String       @id @default(cuid())
   name        String       @unique
   description String?
-  permissions String[]
+  permissions Json @default("[]")
   users       UserRole[]
 
   @@index([name])
@@ -803,7 +803,7 @@ model PackageDefinition {
   sessionCount    Int
   price           Int
   validityDays    Int
-  services        String[]
+  services        Json @default("[]")
   isActive        Boolean  @default(true)
   allowSharing    Boolean  @default(false)
   maxPerClient    Int?
@@ -875,13 +875,16 @@ model Attendance {
 model CommissionRule {
   id            String @id @default(cuid())
   name          String
+  description   String?
   type          CommissionType
   value         Decimal @db.Decimal(10,2)
   minRevenue    Int?
   maxRevenue    Int?
   appliesTo     CommissionAppliesTo @default(SERVICE)
-  serviceIds    String[]
-  productIds    String[]
+  serviceIds    Json @default("[]")
+  productIds    Json @default("[]")
+  staffIds      Json @default("[]")
+  priority      Int @default(0)
   isActive      Boolean @default(true)
   effectiveFrom DateTime
   effectiveTo   DateTime?

@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/dev-dist
+**/.vite
+**/.cache
+**/coverage
+*.log
+.git
+.vscode
+*.tsbuildinfo
+.eslintcache
+.prettierrc
+
+**/build
+**/.env*
+apps/web/vite.config.ts.timestamp-*

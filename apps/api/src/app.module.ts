@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { HealthController } from './health.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BranchesModule } from './modules/branches/branches.module';
@@ -16,8 +17,12 @@ import { StaffModule } from './modules/staff/staff.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { WebsocketModule } from './modules/websocket/websocket.module';
+import { SessionsModule } from './modules/sessions/sessions.module';
+import { TherapistProfileModule } from './modules/therapist-profile/therapist-profile.module';
 
 @Module({
+  controllers: [HealthController],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -39,6 +44,9 @@ import { AuditModule } from './modules/audit/audit.module';
     InventoryModule,
     ReportsModule,
     AuditModule,
+    WebsocketModule,
+    SessionsModule,
+    TherapistProfileModule,
   ],
 })
 export class AppModule {}
