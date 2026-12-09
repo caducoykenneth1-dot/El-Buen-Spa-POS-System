@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength, IsOptional, IsUUID } from 'class-validator';
+import { IsEmail, IsString, MinLength, IsOptional, IsUUID, IsIn } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class RegisterDto {
@@ -24,4 +24,8 @@ export class RegisterDto {
   @ApiProperty({ example: 'branch-uuid-here' })
   @IsUUID()
   branchId: string;
+
+  @ApiProperty({ enum: ['owner', 'receptionist'] })
+  @IsIn(['owner', 'receptionist'])
+  role: 'owner' | 'receptionist';
 }

@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CashSessionStatus, CashMovementType } from '@prisma/client';
+import { WebsocketGateway } from '../../../modules/websocket/websocket.gateway';
 
 @Injectable()
 export class CashSessionsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(forwardRef(() => WebsocketGateway))
+    private websocketGateway: WebsocketGateway,
+  ) {}
 
   async findAll(branchId: string, query: { date?: string; status?: string }) {
     const { date, status } = query;
@@ -50,7 +55,7 @@ export class CashSessionsService {
     const dateStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
     const code = `CS-${dateStr}-${String(nextNumber).padStart(3, '0')}`;
 
-    return this.prisma.cashSession.create({
+    const session = await this.prisma.cashSession.create({
       data: {
         code,
         branchId,
@@ -61,6 +66,11 @@ export class CashSessionsService {
       },
       include: { openedBy: true },
     });
+
+    // Emit WebSocket event
+    this.websocketGateway.emitCashSessionOpened(branchId, session);
+
+    return session;
   }
 
   async close(sessionId: string, branchId: string, userId: string, data: { actualCash: number; notes?: string }) {
@@ -89,7 +99,7 @@ export class CashSessionsService {
     const variance = data.actualCash - expectedCash;
     const status = variance === 0 ? 'CLOSED' : 'DISCREPANCY';
 
-    return this.prisma.cashSession.update({
+    const closedSession = await this.prisma.cashSession.update({
       where: { id: sessionId },
       data: {
         expectedCash,
@@ -102,6 +112,11 @@ export class CashSessionsService {
       },
       include: { openedBy: true, closedBy: true, movements: true },
     });
+
+    // Emit WebSocket event
+    this.websocketGateway.emitCashSessionClosed(branchId, closedSession);
+
+    return closedSession;
   }
 
   async addMovement(sessionId: string, branchId: string, data: {
@@ -115,9 +130,14 @@ export class CashSessionsService {
     if (!session) throw new NotFoundException('Cash session not found');
     if (session.status !== 'OPEN') throw new BadRequestException('Session not open');
 
-    return this.prisma.cashMovement.create({
+    const movement = await this.prisma.cashMovement.create({
       data: { cashSessionId: sessionId, ...data },
       include: { staff: true },
     });
+
+    // Emit WebSocket event
+    this.websocketGateway.emitCashSessionMovement(branchId, movement);
+
+    return movement;
   }
 }

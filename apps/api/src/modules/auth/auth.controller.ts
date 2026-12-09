@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Get, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthService } from './auth.service';
@@ -6,11 +6,35 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { PinApprovalService } from './pin-approval.service';
+import { RequireRoles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(private authService: AuthService, private pinApproval: PinApprovalService) {}
+
+  @Post('admin-pin')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Set or change the current admin PIN' })
+  async setAdminPin(@Body('pin') pin: string, @CurrentUser() user: any) {
+    if (!user.roles.some((role: string) => ['owner', 'manager', 'admin'].includes(role.toLowerCase()))) {
+      throw new ForbiddenException('Only an Owner/Manager can set an admin PIN');
+    }
+    await this.pinApproval.setPin(user.sub, user.branchId, pin);
+    return { message: 'Admin PIN saved' };
+  }
+
+  @Post('pin-approval')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('receptionist')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Approve one protected operation with an Owner/Manager PIN' })
+  approvePin(@Body() body: { pin: string; action: string; entityId: string; payload: unknown }, @CurrentUser() user: any) {
+    return this.pinApproval.approve(user.sub, user.branchId, body.pin, body.action, body.entityId, body.payload);
+  }
 
   @Post('login')
   @UseGuards(AuthGuard('local'))
@@ -20,6 +44,9 @@ export class AuthController {
   }
 
   @Post('register')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('owner')
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Register new user' })
   async register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);

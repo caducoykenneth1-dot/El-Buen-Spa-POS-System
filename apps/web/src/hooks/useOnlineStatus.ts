@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { api } from '../lib/api';
 
 interface OnlineStatus {
   isOnline: boolean;
@@ -14,18 +15,11 @@ export function useOnlineStatus(): OnlineStatus {
   });
 
   const checkOnline = useCallback(async () => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
     try {
-      // Try to fetch a lightweight endpoint
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-      await fetch('/api/health', {
-        method: 'HEAD',
-        cache: 'no-cache',
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
+      await api.head('/health', { signal: controller.signal });
       setStatus(prev => ({
         ...prev,
         isOnline: true,
@@ -38,6 +32,8 @@ export function useOnlineStatus(): OnlineStatus {
         isOnline: false,
         lastCheck: new Date(),
       }));
+    } finally {
+      clearTimeout(timeoutId);
     }
   }, []);
 

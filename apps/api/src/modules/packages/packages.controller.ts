@@ -3,13 +3,17 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { PackagesService } from './packages.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequireRoles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { PinApprovalService } from '../auth/pin-approval.service';
 
 @ApiTags('packages')
 @Controller('packages')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('receptionist')
 @ApiBearerAuth()
 export class PackagesController {
-  constructor(private packagesService: PackagesService) {}
+  constructor(private packagesService: PackagesService, private pinApproval: PinApprovalService) {}
 
   @Get('definitions')
   @ApiOperation({ summary: 'Get all package definitions' })
@@ -24,12 +28,16 @@ export class PackagesController {
   }
 
   @Post('definitions')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Create package definition' })
   async createDefinition(@Body() data: any, @CurrentUser() user: any) {
     return this.packagesService.createDefinition(user.branchId, data);
   }
 
   @Patch('definitions/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Update package definition' })
   async updateDefinition(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
     return this.packagesService.updateDefinition(id, user.branchId, data);
@@ -44,7 +52,16 @@ export class PackagesController {
   @Post('purchase')
   @ApiOperation({ summary: 'Purchase package for client' })
   async purchasePackage(@Body() data: any, @CurrentUser() user: any) {
-    return this.packagesService.purchasePackage(user.branchId, user.sub, data);
+    const definition = await this.packagesService.findDefinitionById(data.packageDefId, user.branchId);
+    const overridden = data.pricePaid !== definition.price;
+    const isAdmin = user.roles.some((role: string) => ['owner', 'manager', 'admin'].includes(role.toLowerCase()));
+    const { approvalId, ...approvalPayload } = data;
+    const approverId = overridden && !isAdmin
+      ? await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'PRICE_OVERRIDE', 'new', approvalPayload)
+      : undefined;
+    const result = await this.packagesService.purchasePackage(user.branchId, user.sub, data);
+    if (approverId) await this.pinApproval.recordApprovedAction(user.sub, approverId, user.branchId, 'PRICE_OVERRIDE', 'new', { approvalId, packageId: result.clientPackage.id, orderId: result.order.id, before: definition.price, after: data.pricePaid });
+    return result;
   }
 
   @Post(':id/use-session')

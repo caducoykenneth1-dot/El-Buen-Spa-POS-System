@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { Check, UserCheck, UserX, Loader2, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { Check, UserCheck, UserX, Loader2, AlertCircle, Camera, CameraOff } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -28,9 +29,14 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scannerActive, setScannerActive] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const scanInFlight = useRef(false);
+  const lastScannedValue = useRef<string | null>(null);
+  const noCodeSince = useRef<number | null>(null);
   const { accessToken } = useAuthStore();
 
-  const fetchTodayAttendance = async () => {
+  const fetchTodayAttendance = useCallback(async () => {
     try {
       setLoading(true);
       const response = await api.get('/attendance/today', {
@@ -43,7 +49,94 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
     } finally {
       setLoading(false);
     }
+  }, [accessToken]);
+
+  const handleBadgeScan = useCallback(async (value: string) => {
+    if (scanInFlight.current || lastScannedValue.current === value) {
+      noCodeSince.current = null;
+      return;
+    }
+    lastScannedValue.current = value;
+    noCodeSince.current = null;
+    const prefix = 'ELBUENSPA:';
+    if (!value.startsWith(prefix) || value.length <= prefix.length) {
+      setError('This QR code is not a valid El Buen Spa attendance badge.');
+      return;
+    }
+
+    scanInFlight.current = true;
+    setError(null);
+    setScanMessage(null);
+    try {
+      const response = await api.post(
+        '/attendance/scan',
+        { employeeCode: value.slice(prefix.length) },
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      const { action, staff } = response.data;
+      setScanMessage(`${staff.fullName} clocked ${action === 'CLOCK_IN' ? 'in' : 'out'}.`);
+      await fetchTodayAttendance();
+    } catch (scanError: any) {
+      setError(scanError.response?.data?.message || 'Could not record this badge scan. Check the connection and try again.');
+      console.error('Failed to record attendance badge scan:', scanError);
+    } finally {
+      window.setTimeout(() => {
+        scanInFlight.current = false;
+      }, 1800);
+    }
+  }, [accessToken, fetchTodayAttendance]);
+
+  useEffect(() => {
+    if (!isOpen || !scannerActive) return undefined;
+
+    const scanner = new Html5Qrcode('attendance-qr-reader', {
+      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      verbose: false,
+    });
+    let disposed = false;
+    const startPromise = scanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 240, height: 240 } },
+      (decodedText) => { void handleBadgeScan(decodedText); },
+      () => {
+        if (lastScannedValue.current && noCodeSince.current === null) {
+          noCodeSince.current = Date.now();
+        } else if (noCodeSince.current && Date.now() - noCodeSince.current >= 1500) {
+          lastScannedValue.current = null;
+          noCodeSince.current = null;
+        }
+      },
+    ).catch((scannerError: unknown) => {
+      console.error('Failed to start attendance QR scanner:', scannerError);
+      if (!disposed) {
+        setError('Unable to start the camera. Allow camera access and use HTTPS or localhost.');
+        setScannerActive(false);
+      }
+    });
+
+    return () => {
+      disposed = true;
+      void startPromise.then(async () => {
+        if (scanner.isScanning) await scanner.stop();
+        scanner.clear();
+      }).catch((scannerError: unknown) => {
+          console.error('Failed to stop attendance QR scanner:', scannerError);
+      });
+    };
+  }, [handleBadgeScan, isOpen, scannerActive]);
+
+  const toggleScanner = () => {
+    if (!scannerActive && !navigator.onLine) {
+      setError('QR attendance requires an active internet connection.');
+      return;
+    }
+    setError(null);
+    setScannerActive((active) => !active);
   };
+
+  useEffect(() => {
+    if (!isOpen) setScannerActive(false);
+  }, [isOpen]);
 
   const handleToggleStatus = (staffId: string) => {
     setTherapists(prev =>
@@ -76,16 +169,18 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
         // Mark as synced in IndexedDB
         await Promise.all(
           response.data.attendance.map((a: any) => {
-            if (a.attendanceId) {
-              return db.attendance.update(a.attendanceId, { synced: true });
-            }
-            return db.attendance.add({
-              id: a.id,
+            const id = a.attendanceId ?? a.id;
+            if (!id) throw new Error('Attendance response is missing an ID.');
+
+            return db.attendance.put({
+              id,
               staffId: a.staffId,
-              date: response.data.date,
+              date: response.data.date ?? a.date,
               status: a.status,
               timeIn: a.timeIn,
-              breakMin: 0,
+              timeOut: a.timeOut,
+              breakMin: a.breakMin ?? 0,
+              notes: a.notes,
               synced: true,
             });
           })
@@ -188,6 +283,21 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
             <span>{error}</span>
           </div>
         )}
+
+        <section className="rounded-lg border border-neutral-200 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-medium text-neutral-900">QR attendance kiosk</p>
+              <p className="text-sm text-neutral-500">Scan a staff badge to clock them in or out.</p>
+            </div>
+            <Button variant="secondary" onClick={toggleScanner}>
+              {scannerActive ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+              {scannerActive ? 'Stop camera' : 'Start camera'}
+            </Button>
+          </div>
+          {scannerActive && <div id="attendance-qr-reader" className="mt-4 overflow-hidden rounded-lg" />}
+          {scanMessage && <p className="mt-3 text-sm font-medium text-green-700" role="status">{scanMessage}</p>}
+        </section>
 
         {/* Therapist List */}
         <div className="max-h-96 overflow-y-auto space-y-2">

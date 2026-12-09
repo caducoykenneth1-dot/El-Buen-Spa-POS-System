@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StockMovementType } from '@prisma/client';
+import { normalizePagination } from '../../../common/utils/pagination';
 
 @Injectable()
 export class StockService {
@@ -20,6 +21,50 @@ export class StockService {
     return stockLevels;
   }
 
+  async getMovements(branchId: string, query: {
+    dateFrom?: string;
+    dateTo?: string;
+    type?: StockMovementType;
+    productId?: string;
+    staffId?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const pagination = normalizePagination(query.page, query.limit, 20);
+    const where: any = { branchId };
+    if (query.type) where.type = query.type;
+    if (query.productId) where.productId = query.productId;
+    if (query.staffId) where.staffId = query.staffId;
+    if (query.dateFrom || query.dateTo) {
+      where.createdAt = {
+        ...(query.dateFrom ? { gte: new Date(query.dateFrom) } : {}),
+        ...(query.dateTo ? { lte: new Date(query.dateTo) } : {}),
+      };
+    }
+
+    const [data, total] = await Promise.all([
+      this.prisma.stockMovement.findMany({
+        where,
+        include: {
+          product: true,
+          staff: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.limit,
+      }),
+      this.prisma.stockMovement.count({ where }),
+    ]);
+
+    return {
+      data,
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+      totalPages: Math.ceil(total / pagination.limit),
+    };
+  }
+
   async createMovement(branchId: string, userId: string, data: {
     productId: string;
     type: StockMovementType;
@@ -30,10 +75,27 @@ export class StockService {
   }) {
     const product = await this.prisma.product.findFirst({ where: { id: data.productId, branchId } });
     if (!product) throw new NotFoundException('Product not found');
+    if (data.type === 'TRANSFER_IN' || data.type === 'TRANSFER_OUT') {
+      throw new BadRequestException('Inter-branch transfers are not supported by this stock movement endpoint');
+    }
+
+    const staff = await this.prisma.staff.findFirst({
+      where: { userId, branchId },
+      select: { id: true },
+    });
 
     const movement = await this.prisma.$transaction(async (tx) => {
       const movement = await tx.stockMovement.create({
-        data: { branchId, staffId: userId, ...data },
+        data: {
+          branchId,
+          staffId: staff?.id,
+          productId: data.productId,
+          type: data.type,
+          quantity: data.quantity,
+          unitCost: data.unitCost,
+          reference: data.reference,
+          notes: data.notes,
+        },
         include: { product: true, staff: true },
       });
 

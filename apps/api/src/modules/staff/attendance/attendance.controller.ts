@@ -1,13 +1,16 @@
-import { Controller, Get, Post, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AttendanceService } from './attendance.service';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
-import { AttendanceCheckInDto } from './dto/attendance-check-in.dto';
+import { AttendanceCheckInDto, AttendanceScanDto } from './dto/attendance-check-in.dto';
+import { RequireRoles } from '../../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../../common/guards/roles.guard';
 
 @ApiTags('attendance')
 @Controller('attendance')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('receptionist')
 @ApiBearerAuth()
 export class AttendanceController {
   constructor(private attendanceService: AttendanceService) {}
@@ -29,6 +32,18 @@ export class AttendanceController {
     return this.attendanceService.upsert(user.branchId, data);
   }
 
+  @Patch(':id')
+  @ApiOperation({ summary: 'Update an attendance record' })
+  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+    return this.attendanceService.update(id, user.branchId, data);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete an attendance record' })
+  async delete(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.attendanceService.delete(id, user.branchId);
+  }
+
   @Post('clock-in/:staffId')
   @ApiOperation({ summary: 'Clock in staff' })
   async clockIn(@Param('staffId') staffId: string, @CurrentUser() user: any) {
@@ -39,6 +54,12 @@ export class AttendanceController {
   @ApiOperation({ summary: 'Clock out staff' })
   async clockOut(@Param('staffId') staffId: string, @CurrentUser() user: any) {
     return this.attendanceService.clockOut(staffId, user.branchId);
+  }
+
+  @Post('scan')
+  @ApiOperation({ summary: 'Clock staff in or out by scanning their QR badge' })
+  async scan(@Body() data: AttendanceScanDto, @CurrentUser() user: any) {
+    return this.attendanceService.scanBadge(user.branchId, data.employeeCode);
   }
 
   // Phase 1: New endpoints for shift check-in

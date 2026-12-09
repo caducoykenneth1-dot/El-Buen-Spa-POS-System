@@ -1,14 +1,18 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { normalizePagination } from '../../common/utils/pagination';
 import { AvailabilityService } from './availability.service';
 import { canTransition, isTerminalStatus } from './status-machine';
 import { AppointmentStatus, OrderItemType } from '@prisma/client';
+import { WebsocketGateway } from '../../modules/websocket/websocket.gateway';
 
 @Injectable()
 export class AppointmentsService {
   constructor(
     private prisma: PrismaService,
     private availability: AvailabilityService,
+    @Inject(forwardRef(() => WebsocketGateway))
+    private websocketGateway: WebsocketGateway,
   ) {}
 
   async findAll(branchId: string, query: {
@@ -19,7 +23,8 @@ export class AppointmentsService {
     page?: number;
     limit?: number;
   }) {
-    const { date, staffId, roomId, status, page = 1, limit = 50 } = query;
+    const { date, staffId, roomId, status, page, limit } = query;
+    const pagination = normalizePagination(page, limit, 50);
     const where: any = { branchId };
 
     if (date) {
@@ -43,13 +48,19 @@ export class AppointmentsService {
           staff: { include: { staff: true } },
         },
         orderBy: { startTime: 'asc' },
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: pagination.skip,
+        take: pagination.limit,
       }),
       this.prisma.appointment.count({ where }),
     ]);
 
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+      data,
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+      totalPages: Math.ceil(total / pagination.limit),
+    };
   }
 
   async findById(id: string, branchId: string) {
@@ -139,7 +150,7 @@ export class AppointmentsService {
     const dateStr = startTime.toISOString().split('T')[0].replace(/-/g, '');
     const code = `APT-${dateStr}-${String(nextNumber).padStart(4, '0')}`;
 
-    return this.prisma.appointment.create({
+    const appointment = await this.prisma.appointment.create({
       data: {
         code,
         branchId,
@@ -163,6 +174,92 @@ export class AppointmentsService {
         staff: { include: { staff: true } },
       },
     });
+
+    // Emit WebSocket event
+    this.websocketGateway.emitAppointmentCreated(branchId, appointment);
+
+    return appointment;
+  }
+
+  async update(id: string, branchId: string, data: {
+    startTime?: string;
+    endTime?: string;
+    staffId?: string;
+    staffIds?: string[];
+    roomId?: string | null;
+    notes?: string | null;
+  }) {
+    const appointment = await this.findById(id, branchId);
+    if (appointment.status !== 'BOOKED' && appointment.status !== 'CONFIRMED') {
+      throw new BadRequestException('Only booked or confirmed appointments can be edited');
+    }
+
+    const startTime = data.startTime ? new Date(data.startTime) : appointment.startTime;
+    const endTime = data.endTime
+      ? new Date(data.endTime)
+      : data.startTime
+        ? new Date(startTime.getTime() + appointment.totalDuration * 60000)
+        : appointment.endTime;
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime()) || endTime <= startTime) {
+      throw new BadRequestException('Appointment end time must be after its start time');
+    }
+
+    const staffIds = data.staffIds ?? (data.staffId ? [data.staffId] : undefined);
+    if (staffIds) {
+      const staff = await this.prisma.staff.findMany({
+        where: { id: { in: staffIds }, branchId, isActive: true },
+        select: { id: true },
+      });
+      if (staff.length !== new Set(staffIds).size) {
+        throw new BadRequestException('One or more selected staff members are invalid');
+      }
+    }
+
+    const roomId = data.roomId === undefined ? appointment.roomId : data.roomId;
+    if (roomId) {
+      const room = await this.prisma.room.findFirst({ where: { id: roomId, branchId, isActive: true } });
+      if (!room) throw new BadRequestException('Selected room is invalid');
+    }
+
+    const available = await this.availability.checkAvailability(
+      branchId,
+      startTime,
+      endTime,
+      staffIds?.[0],
+      roomId ?? undefined,
+      id,
+    );
+    if (!available) throw new ConflictException('Time slot not available');
+
+    const updated = await this.prisma.appointment.update({
+      where: { id },
+      data: {
+        startTime,
+        endTime,
+        roomId,
+        ...(data.notes !== undefined ? { notes: data.notes } : {}),
+        ...(staffIds
+          ? {
+              staff: {
+                deleteMany: {},
+                create: staffIds.map((staffId, index) => ({
+                  staffId,
+                  role: index === 0 ? 'PRIMARY' : 'ASSISTANT',
+                })),
+              },
+            }
+          : {}),
+      },
+      include: {
+        client: true,
+        room: true,
+        services: { include: { service: true, variant: true, staff: true } },
+        staff: { include: { staff: true } },
+      },
+    });
+
+    this.websocketGateway.emitAppointmentUpdated(branchId, updated);
+    return updated;
   }
 
   async updateStatus(id: string, branchId: string, userId: string, status: AppointmentStatus, reason?: string) {
@@ -190,7 +287,17 @@ export class AppointmentsService {
         ...updateData,
         statusHistory: { create: { fromStatus: appointment.status, toStatus: status, reason, changedById: userId } },
       },
-      include: { statusHistory: { include: { changedBy: true } } },
+      include: { statusHistory: { include: { changedBy: true } }, staff: true },
+    });
+
+    // Emit WebSocket event for status change
+    const therapistId = updated.staff?.[0]?.staffId;
+    const roomId = updated.roomId;
+    this.websocketGateway.emitAppointmentStatus(branchId, {
+      appointmentId: id,
+      status,
+      therapistId,
+      roomId,
     });
 
     if (status === 'COMPLETED') {

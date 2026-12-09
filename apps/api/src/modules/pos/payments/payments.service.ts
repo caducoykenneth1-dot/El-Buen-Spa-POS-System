@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PaymentMethod, PaymentStatus, OrderStatus } from '@prisma/client';
+import { WebsocketGateway } from '../../../modules/websocket/websocket.gateway';
 
 @Injectable()
 export class PaymentsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(forwardRef(() => WebsocketGateway))
+    private websocketGateway: WebsocketGateway,
+  ) {}
 
   async findAll(branchId: string, query: { orderId?: string; dateFrom?: string; dateTo?: string }) {
     const where: any = {};
@@ -76,6 +81,9 @@ export class PaymentsService {
           },
         });
       }
+
+      // Emit WebSocket event
+      this.websocketGateway.emitOrderPaid(branchId, orderId, data.amount, data.method);
 
       return payment;
     });

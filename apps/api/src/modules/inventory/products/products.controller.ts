@@ -3,10 +3,13 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ProductsService } from './products.service';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { RequireRoles } from '../../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../../common/guards/roles.guard';
 
 @ApiTags('inventory')
 @Controller('products')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('manager')
 @ApiBearerAuth()
 export class ProductsController {
   constructor(private productsService: ProductsService) {}
@@ -16,10 +19,14 @@ export class ProductsController {
   async findAll(
     @Query('category') category?: string,
     @Query('active') active?: boolean,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
     @Query('lowStock') lowStock?: boolean,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
     @CurrentUser() user?: any,
   ) {
-    return this.productsService.findAll(user.branchId, { category, active, lowStock });
+    return this.productsService.findAll(user.branchId, { category, active, status, search, lowStock, page, limit });
   }
 
   @Get(':id')

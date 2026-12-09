@@ -1,12 +1,15 @@
-import { Controller, Get, Post, Patch, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ClientsService } from './clients.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequireRoles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
 
 @ApiTags('clients')
 @Controller('clients')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('receptionist')
 @ApiBearerAuth()
 export class ClientsController {
   constructor(private clientsService: ClientsService) {}
@@ -31,6 +34,16 @@ export class ClientsController {
     return this.clientsService.findById(id, user.branchId);
   }
 
+  @Get(':id/notes')
+  async findNotes(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.clientsService.findNotes(id, user.branchId);
+  }
+
+  @Get(':id/consents')
+  async findConsents(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.clientsService.findConsents(id, user.branchId);
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create client' })
   async create(@Body() data: any, @CurrentUser() user: any) {
@@ -43,15 +56,55 @@ export class ClientsController {
     return this.clientsService.update(id, user.branchId, data);
   }
 
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a client without visit or package history' })
+  async delete(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.clientsService.delete(id, user.branchId);
+  }
+
   @Post(':id/notes')
   @ApiOperation({ summary: 'Add note to client' })
   async addNote(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
-    return this.clientsService.addNote(id, user.branchId, { ...data, staffId: user.sub });
+    return this.clientsService.addNote(id, user.branchId, user.sub, data);
+  }
+
+  @Patch(':id/notes/:noteId')
+  async updateNote(
+    @Param('id') id: string,
+    @Param('noteId') noteId: string,
+    @Body() data: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.clientsService.updateNote(id, noteId, user.branchId, data);
+  }
+
+  @Delete(':id/notes/:noteId')
+  async deleteNote(@Param('id') id: string, @Param('noteId') noteId: string, @CurrentUser() user: any) {
+    return this.clientsService.deleteNote(id, noteId, user.branchId);
   }
 
   @Post(':id/consents')
   @ApiOperation({ summary: 'Add consent record' })
   async addConsent(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
     return this.clientsService.addConsent(id, user.branchId, data);
+  }
+
+  @Patch(':id/consents/:consentId')
+  async updateConsent(
+    @Param('id') id: string,
+    @Param('consentId') consentId: string,
+    @Body() data: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.clientsService.updateConsent(id, consentId, user.branchId, data);
+  }
+
+  @Delete(':id/consents/:consentId')
+  async deleteConsent(
+    @Param('id') id: string,
+    @Param('consentId') consentId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.clientsService.deleteConsent(id, consentId, user.branchId);
   }
 }

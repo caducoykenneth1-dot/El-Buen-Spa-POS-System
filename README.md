@@ -7,10 +7,13 @@ A full-stack point-of-sale and operations system for massage and wellness busine
 ## What the system covers
 
 - **Authentication and access control** — JWT-based login, user roles, and branch-aware access.
+- **Role boundaries** — Owners manage users, roles, branches, audit logs, refunds, and payroll approvals/payments. Managers handle operations, staff, and attendance but cannot perform those Owner-only actions; commission changes remain PIN-protected.
 - **Appointments** — appointment scheduling, calendar views, and availability.
 - **Point of sale** — orders, payments, cash sessions, services, products, and packages.
 - **Clients** — client records, profiles, and visit history.
 - **Staff operations** — staff records, attendance, and commissions.
+- Staff deactivation preserves history; the staff table shows active staff by default, with an Inactive filter for viewing or reactivating records.
+- **QR attendance kiosk** — staff badge scans record clock-in and clock-out times on the logged-in kiosk; the kiosk needs network and camera access. Badge QR codes identify staff by employee code and are not authentication credentials. The development seed includes two active test therapists (`TEST-ATT-001` and `TEST-ATT-002`) for trying the flow.
 - **Inventory** — products, stock, and stock movements.
 - **Dashboards and reports** — operational and sales views.
 - **Offline-related foundations** — the web app includes network-status, local database, service-worker registration, and sync-queue code. These files alone do not guarantee that every workflow supports reliable offline use.
@@ -105,7 +108,14 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The API container waits for MySQL, syncs the development schema, seeds initial development data, and starts the API. Follow its startup output with:
+The API container waits for MySQL and starts the API without changing the database. For a new development database, sync the schema and seed initial data once:
+
+```powershell
+docker compose exec api npm run db:push
+docker compose exec api npm run prisma:seed
+```
+
+Follow API startup output with:
 
 ```powershell
 docker compose logs -f api
@@ -119,7 +129,12 @@ docker compose logs -f api
 | API | <http://localhost:3001> |
 | Swagger documentation | <http://localhost:3001/docs> |
 | phpMyAdmin database UI | <http://localhost:8080> |
+| Grafana logs dashboard | <http://localhost:3000> |
+| Loki API | <http://localhost:3100> |
+| Alloy diagnostics | <http://localhost:12345> |
 | MySQL | `localhost:3307` |
+
+Grafana opens directly in the local development stack and has Loki configured as its default data source. Open **Explore** and query `{container=~".*api.*"}` to view API container logs. Alloy collects stdout and stderr from Docker containers and sends them to Loki; log data is retained for seven days. These observability endpoints bind to localhost and are intended for development use.
 
 The development database defaults are database `spa_pos`, user `spa_user`, and password `dev_password`. The seed script creates a development admin account:
 
@@ -198,7 +213,7 @@ docker compose exec api npm run db:push
 docker compose exec api npm run prisma:seed
 ```
 
-The development Compose command uses `prisma db push`; review the repository's database workflow before using schema changes in production.
+The development Compose command does not run schema synchronization or seeding automatically. Run those commands explicitly when setting up a new development database; avoid `db:push` against production.
 
 ## SRS and implementation status
 

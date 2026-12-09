@@ -3,10 +3,13 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger'
 import { ServicesService } from './services.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequireRoles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
 
 @ApiTags('services')
 @Controller('services')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('receptionist')
 @ApiBearerAuth()
 export class ServicesController {
   constructor(private servicesService: ServicesService) {}
@@ -36,36 +39,48 @@ export class ServicesController {
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Create service' })
   async create(@Body() data: any, @CurrentUser() user: any) {
     return this.servicesService.create(user.branchId, data);
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Update service' })
   async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
     return this.servicesService.update(id, user.branchId, data);
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Deactivate service' })
   async delete(@Param('id') id: string, @CurrentUser() user: any) {
     return this.servicesService.delete(id, user.branchId);
   }
 
   @Post(':id/variants')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Add service variant' })
   async addVariant(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
     return this.servicesService.addVariant(id, user.branchId, data);
   }
 
   @Patch('variants/:variantId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Update service variant' })
   async updateVariant(@Param('variantId') variantId: string, @Body() data: any, @CurrentUser() user: any) {
     return this.servicesService.updateVariant(variantId, user.branchId, data);
   }
 
   @Post(':id/consumables')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Add service consumable' })
   async addConsumable(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
     return this.servicesService.addConsumable(id, user.branchId, data);

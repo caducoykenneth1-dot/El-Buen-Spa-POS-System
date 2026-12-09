@@ -37,6 +37,10 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
+    if (error.response?.status === 403 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('api-forbidden'));
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
@@ -87,7 +91,7 @@ api.interceptors.response.use(
 
 // Offline-first mutation helper
 export interface OfflineMutationOptions<T> {
-  entity: 'appointments' | 'orders' | 'cashSessions' | 'attendance' | 'therapists';
+  entity: 'appointments' | 'orders' | 'cashSessions' | 'attendance' | 'staff' | 'clients' | 'clientPackages' | 'clientNotes' | 'clientConsents' | 'packageDefinitions' | 'products' | 'stockLevels' | 'stockMovements' | 'expenses';
   operation: 'create' | 'update' | 'delete';
   entityId: string;
   data: T;

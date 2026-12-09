@@ -3,10 +3,13 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger'
 import { AppointmentsService } from './appointments.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequireRoles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
 
 @ApiTags('appointments')
 @Controller('appointments')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('receptionist')
 @ApiBearerAuth()
 export class AppointmentsController {
   constructor(private appointmentsService: AppointmentsService) {}
@@ -55,6 +58,12 @@ export class AppointmentsController {
   @ApiOperation({ summary: 'Create appointment' })
   async create(@Body() data: any, @CurrentUser() user: any) {
     return this.appointmentsService.create(user.branchId, user.sub, data);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Reschedule or update a booked appointment' })
+  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+    return this.appointmentsService.update(id, user.branchId, data);
   }
 
   @Post(':id/status')

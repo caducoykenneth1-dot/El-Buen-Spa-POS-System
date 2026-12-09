@@ -3,10 +3,14 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { StockService } from './stock.service';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { StockMovementType } from '@prisma/client';
+import { RequireRoles } from '../../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../../common/guards/roles.guard';
 
 @ApiTags('inventory')
 @Controller('stock')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('manager')
 @ApiBearerAuth()
 export class StockController {
   constructor(private stockService: StockService) {}
@@ -18,6 +22,29 @@ export class StockController {
     @CurrentUser() user?: any,
   ) {
     return this.stockService.getStockLevels(user.branchId, { lowStock });
+  }
+
+  @Get('movements')
+  @ApiOperation({ summary: 'Get stock movement history' })
+  async getMovements(
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('type') type?: StockMovementType,
+    @Query('productId') productId?: string,
+    @Query('staffId') staffId?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @CurrentUser() user?: any,
+  ) {
+    return this.stockService.getMovements(user.branchId, {
+      dateFrom,
+      dateTo,
+      type,
+      productId,
+      staffId,
+      page,
+      limit,
+    });
   }
 
   @Post('movements')

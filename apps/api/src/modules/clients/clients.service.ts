@@ -1,22 +1,24 @@
 import { NoteType } from '@prisma/client';
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { normalizePagination } from '../../common/utils/pagination';
 
 @Injectable()
 export class ClientsService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(branchId: string, query: { search?: string; page?: number; limit?: number }) {
-    const { search, page = 1, limit = 20 } = query;
+    const { search, page, limit } = query;
+    const pagination = normalizePagination(page, limit, 20);
     const where: any = { branchId };
 
     if (search) {
       where.OR = [
-        { firstName: { contains: search, mode: 'insensitive' } },
-        { lastName: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search, mode: 'insensitive' } },
-        { code: { contains: search, mode: 'insensitive' } },
+        { firstName: { contains: search } },
+        { lastName: { contains: search } },
+        { email: { contains: search } },
+        { phone: { contains: search } },
+        { code: { contains: search } },
       ];
     }
 
@@ -28,13 +30,19 @@ export class ClientsService {
           _count: { select: { appointments: true, orders: true } },
         },
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: pagination.skip,
+        take: pagination.limit,
       }),
       this.prisma.client.count({ where }),
     ]);
 
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+      data,
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+      totalPages: Math.ceil(total / pagination.limit),
+    };
   }
 
   async findById(id: string, branchId: string) {
@@ -76,16 +84,71 @@ export class ClientsService {
     return this.prisma.client.update({ where: { id }, data });
   }
 
-  async addNote(clientId: string, branchId: string, data: { content: string; type?: NoteType; isPrivate?: boolean; staffId?: string }) {
+  async delete(id: string, branchId: string) {
+    const client = await this.prisma.client.findFirst({
+      where: { id, branchId },
+      include: { _count: { select: { appointments: true, orders: true, packages: true } } },
+    });
+    if (!client) throw new NotFoundException('Client not found');
+    if (client._count.appointments || client._count.orders || client._count.packages) {
+      throw new ConflictException('Clients with appointment, order, or package history cannot be deleted');
+    }
+    return this.prisma.client.delete({ where: { id } });
+  }
+
+  async findNotes(clientId: string, branchId: string) {
     await this.findById(clientId, branchId);
+    return this.prisma.clientNote.findMany({
+      where: { clientId },
+      include: { staff: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findConsents(clientId: string, branchId: string) {
+    await this.findById(clientId, branchId);
+    return this.prisma.clientConsent.findMany({ where: { clientId }, orderBy: { signedAt: 'desc' } });
+  }
+
+  async addNote(clientId: string, branchId: string, userId: string, data: { content: string; type?: NoteType; isPrivate?: boolean }) {
+    await this.findById(clientId, branchId);
+    const staff = await this.prisma.staff.findFirst({ where: { userId, branchId }, select: { id: true } });
     return this.prisma.clientNote.create({
-      data: { clientId, ...data },
+      data: { clientId, ...data, staffId: staff?.id },
       include: { staff: true },
     });
+  }
+
+  async updateNote(clientId: string, noteId: string, branchId: string, data: { content?: string; type?: NoteType; isPrivate?: boolean }) {
+    await this.findById(clientId, branchId);
+    const note = await this.prisma.clientNote.findFirst({ where: { id: noteId, clientId } });
+    if (!note) throw new NotFoundException('Client note not found');
+    return this.prisma.clientNote.update({ where: { id: noteId }, data, include: { staff: true } });
+  }
+
+  async deleteNote(clientId: string, noteId: string, branchId: string) {
+    await this.findById(clientId, branchId);
+    const note = await this.prisma.clientNote.findFirst({ where: { id: noteId, clientId }, select: { id: true } });
+    if (!note) throw new NotFoundException('Client note not found');
+    return this.prisma.clientNote.delete({ where: { id: noteId } });
   }
 
   async addConsent(clientId: string, branchId: string, data: { type: string; version: string; ipAddress?: string; userAgent?: string }) {
     await this.findById(clientId, branchId);
     return this.prisma.clientConsent.create({ data: { clientId, ...data } });
+  }
+
+  async updateConsent(clientId: string, consentId: string, branchId: string, data: { type?: string; version?: string; ipAddress?: string; userAgent?: string }) {
+    await this.findById(clientId, branchId);
+    const consent = await this.prisma.clientConsent.findFirst({ where: { id: consentId, clientId } });
+    if (!consent) throw new NotFoundException('Client consent not found');
+    return this.prisma.clientConsent.update({ where: { id: consentId }, data });
+  }
+
+  async deleteConsent(clientId: string, consentId: string, branchId: string) {
+    await this.findById(clientId, branchId);
+    const consent = await this.prisma.clientConsent.findFirst({ where: { id: consentId, clientId }, select: { id: true } });
+    if (!consent) throw new NotFoundException('Client consent not found');
+    return this.prisma.clientConsent.delete({ where: { id: consentId } });
   }
 }

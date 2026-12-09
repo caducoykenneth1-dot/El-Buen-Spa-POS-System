@@ -1,10 +1,16 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { normalizePagination } from '../../../common/utils/pagination';
 import { OrderStatus, OrderType, OrderItemType, PaymentMethod } from '@prisma/client';
+import { WebsocketGateway } from '../../../modules/websocket/websocket.gateway';
 
 @Injectable()
 export class OrdersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(forwardRef(() => WebsocketGateway))
+    private websocketGateway: WebsocketGateway,
+  ) {}
 
   async findAll(branchId: string, query: {
     status?: string;
@@ -14,7 +20,8 @@ export class OrdersService {
     page?: number;
     limit?: number;
   }) {
-    const { status, clientId, dateFrom, dateTo, page = 1, limit = 50 } = query;
+    const { status, clientId, dateFrom, dateTo, page, limit } = query;
+    const pagination = normalizePagination(page, limit, 50);
     const where: any = { branchId };
 
     if (status) where.status = status;
@@ -30,13 +37,19 @@ export class OrdersService {
         where,
         include: { client: true, items: true, payments: true, cashSession: true },
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: pagination.skip,
+        take: pagination.limit,
       }),
       this.prisma.order.count({ where }),
     ]);
 
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+      data,
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+      totalPages: Math.ceil(total / pagination.limit),
+    };
   }
 
   async findById(id: string, branchId: string) {
@@ -87,7 +100,7 @@ export class OrdersService {
     const dateStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
     const code = `ORD-${dateStr}-${String(nextNumber).padStart(4, '0')}`;
 
-    return this.prisma.order.create({
+    const order = await this.prisma.order.create({
       data: {
         code,
         branchId,
@@ -110,6 +123,11 @@ export class OrdersService {
       },
       include: { items: true },
     });
+
+    // Emit WebSocket event
+    this.websocketGateway.emitOrderCreated(branchId, order);
+
+    return order;
   }
 
   async addItem(orderId: string, branchId: string, data: any) {

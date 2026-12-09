@@ -40,42 +40,36 @@ export class RolesService {
   }
 
   async seedDefaultRoles() {
+    const managerPermissions = [
+      'dashboard:read',
+      'clients:manage',
+      'pos:manage',
+      'staff:manage',
+      'attendance:manage',
+      'inventory:manage',
+      'services:manage',
+      'packages:manage',
+      'expenses:manage',
+      'reports:read',
+      'commissions:manage',
+    ];
     const defaultRoles = [
       { name: 'owner', description: 'Full system access', permissions: ['*'] },
-      { name: 'manager', description: 'Branch management access', permissions: [
-        'branch:read', 'branch:write',
-        'user:read', 'user:write',
-        'client:read', 'client:write',
-        'service:read', 'service:write',
-        'appointment:read', 'appointment:write',
-        'pos:read', 'pos:write', 'pos:refund',
-        'package:read', 'package:write',
-        'staff:read', 'staff:write',
-        'inventory:read', 'inventory:write',
-        'report:read',
-      ] },
-      { name: 'front_desk', description: 'Front desk operations', permissions: [
-        'client:read', 'client:write',
-        'service:read',
-        'appointment:read', 'appointment:write',
-        'pos:read', 'pos:write',
-        'package:read', 'package:write',
-        'inventory:read',
-      ] },
-      { name: 'therapist', description: 'Therapist operations', permissions: [
-        'appointment:read',
-        'client:read',
-        'service:read',
-      ] },
-      { name: 'cashier', description: 'Cashier operations', permissions: [
-        'pos:read', 'pos:write',
-        'client:read',
-        'inventory:read',
+      { name: 'manager', description: 'Operational management; no owner-level account, role, branch, audit, refund, or payroll payment access', permissions: managerPermissions },
+      { name: 'receptionist', description: 'Front desk operations', permissions: [
+        'dashboard:live', 'reservation:read', 'reservation:write', 'walkin:write',
+        'rotation:assign', 'session:manage', 'checkout:update', 'attendance:check-in',
       ] },
     ];
 
     for (const role of defaultRoles) {
-      await this.create(role).catch(() => {});
+      await this.prisma.role.upsert({
+        where: { name: role.name },
+        update: role.name === 'manager'
+          ? { description: role.description, permissions: role.permissions }
+          : {},
+        create: role,
+      });
     }
   }
 }

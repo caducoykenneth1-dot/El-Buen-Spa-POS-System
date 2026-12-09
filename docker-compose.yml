@@ -21,7 +21,7 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-    command: sh -c "npx prisma db push && npm run prisma:seed && npm run start:dev"
+    command: npm run start:dev
 
   web:
     build:
@@ -69,5 +69,43 @@ services:
       mysql:
         condition: service_healthy
 
+  loki:
+    image: grafana/loki:3.7.0
+    command: -config.file=/etc/loki/config.yaml
+    volumes:
+      - ./infra/loki-config.yaml:/etc/loki/config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  alloy:
+    image: grafana/alloy:v1.12.2
+    command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    volumes:
+      - ./infra/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    ports:
+      - "127.0.0.1:12345:12345"
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/loki.yaml:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - loki
+
 volumes:
   mysql_data:
+  loki_data:
+  alloy_data:
+  grafana_data:

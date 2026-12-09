@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { normalizePagination } from '../../common/utils/pagination';
 
 @Injectable()
 export class AuditService {
@@ -42,7 +43,8 @@ export class AuditService {
     page?: number;
     limit?: number;
   }) {
-    const { entity, entityId, userId, dateFrom, dateTo, page = 1, limit = 50 } = query;
+    const { entity, entityId, userId, dateFrom, dateTo, page, limit } = query;
+    const pagination = normalizePagination(page, limit, 50);
     const where: any = { branchId };
     if (entity) where.entity = entity;
     if (entityId) where.entityId = entityId;
@@ -58,13 +60,19 @@ export class AuditService {
         where,
         include: { user: true },
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: pagination.skip,
+        take: pagination.limit,
       }),
       this.prisma.auditLog.count({ where }),
     ]);
 
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+      data,
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+      totalPages: Math.ceil(total / pagination.limit),
+    };
   }
 
   async getEntityHistory(entity: string, entityId: string, branchId: string) {

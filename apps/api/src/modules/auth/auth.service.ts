@@ -20,6 +20,9 @@ export class AuthService {
     if (!user) {
       return null;
     }
+    if (user.staffProfile?.role === 'THERAPIST') {
+      return null;
+    }
     const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
     if (!isPasswordValid) {
       return null;
@@ -31,6 +34,10 @@ export class AuthService {
     const user = await this.validateUser(loginDto.email, loginDto.password);
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+    const supportedRoles = new Set(['owner', 'manager', 'admin', 'receptionist', 'front_desk']);
+    if (!user.roles.some((userRole) => supportedRoles.has(userRole.role.name.toLowerCase()))) {
+      throw new UnauthorizedException('This account does not have an Owner/Manager or Receptionist login role');
     }
     if (!user.isActive) {
       throw new UnauthorizedException('Account is deactivated');
@@ -79,6 +86,7 @@ export class AuthService {
         fullName: registerDto.fullName,
         phone: registerDto.phone,
         branchId: registerDto.branchId,
+        roles: { create: { role: { connect: { name: registerDto.role } } } },
       },
       include: {
         roles: { include: { role: true } },

@@ -1,9 +1,6 @@
-// Service Worker Registration using vite-plugin-pwa's virtual module
-// Using dynamic import to avoid TypeScript issues with virtual modules
-
 export async function registerServiceWorker() {
   try {
-    const { registerSW } = await import('virtual:pwa-register/react');
+    const { registerSW } = await import('virtual:pwa-register');
 
     const updateSW = registerSW({
       onNeedRefresh() {

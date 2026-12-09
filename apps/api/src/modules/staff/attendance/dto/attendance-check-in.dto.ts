@@ -1,9 +1,9 @@
-import { IsArray, ValidateNested, IsUUID, IsEnum } from 'class-validator';
+import { IsArray, ValidateNested, IsString, IsEnum } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AttendanceStatus } from '@prisma/client';
 
 export class StaffAttendanceDto {
-  @IsUUID()
+  @IsString()
   staffId: string;
 
   @IsEnum(AttendanceStatus)
@@ -15,4 +15,9 @@ export class AttendanceCheckInDto {
   @ValidateNested({ each: true })
   @Type(() => StaffAttendanceDto)
   attendance: StaffAttendanceDto[];
+}
+
+export class AttendanceScanDto {
+  @IsString()
+  employeeCode: string;
 }

@@ -20,6 +20,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { WebsocketModule } from './modules/websocket/websocket.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { TherapistProfileModule } from './modules/therapist-profile/therapist-profile.module';
+import { AccessControlModule } from './common/access-control.module';
 
 @Module({
   controllers: [HealthController],
@@ -30,6 +31,7 @@ import { TherapistProfileModule } from './modules/therapist-profile/therapist-pr
     }),
     ScheduleModule.forRoot(),
     PrismaModule,
+    AccessControlModule,
     AuthModule,
     BranchesModule,
     UsersModule,

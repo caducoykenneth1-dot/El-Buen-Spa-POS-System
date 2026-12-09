@@ -29,21 +29,24 @@ export function Modal({ isOpen, onClose, title, children, size = 'md' }: ModalPr
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-slide-up">
-        <div className={clsx('w-full bg-white rounded-xl shadow-xl', sizes[size])}>
+      <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4 animate-slide-up">
+        <div className={clsx(
+          'flex max-h-[100dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl',
+          sizes[size],
+        )}>
           {title && (
-            <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200">
+            <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 sm:px-6 sm:py-4">
               <h2 className="text-lg font-semibold text-neutral-900">{title}</h2>
               <button
                 onClick={onClose}
-                className="p-1 text-neutral-400 hover:text-neutral-600 rounded-lg hover:bg-neutral-100 transition-colors"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 transition-colors"
                 aria-label="Close modal"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
           )}
-          <div className="px-6 py-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">{children}</div>
         </div>
       </div>
     </Fragment>

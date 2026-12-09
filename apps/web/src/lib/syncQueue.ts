@@ -8,7 +8,7 @@ let onlineListenerAdded = false;
 
 export function addToQueue(
   operation: 'create' | 'update' | 'delete',
-  entity: 'appointments' | 'orders' | 'cashSessions' | 'attendance' | 'therapists',
+  entity: 'appointments' | 'orders' | 'cashSessions' | 'attendance' | 'staff' | 'clients' | 'clientPackages' | 'clientNotes' | 'clientConsents' | 'packageDefinitions' | 'products' | 'stockLevels' | 'stockMovements' | 'expenses',
   entityId: string,
   data: Record<string, unknown>
 ): void {
@@ -34,8 +34,26 @@ async function getTable(entity: string) {
       return db.cashSessions;
     case 'attendance':
       return db.attendance;
-    case 'therapists':
-      return db.therapists;
+    case 'staff':
+      return db.staff;
+    case 'clients':
+      return db.clients;
+    case 'clientPackages':
+      return db.clientPackages;
+    case 'clientNotes':
+      return db.clientNotes;
+    case 'clientConsents':
+      return db.clientConsents;
+    case 'packageDefinitions':
+      return db.packageDefinitions;
+    case 'products':
+      return db.products;
+    case 'stockLevels':
+      return db.stockLevels;
+    case 'stockMovements':
+      return db.stockMovements;
+    case 'expenses':
+      return db.expenses;
     default:
       throw new Error(`Unknown entity: ${entity}`);
   }
@@ -60,8 +78,35 @@ async function processQueueItem(item: SyncQueueItem): Promise<boolean> {
       case 'attendance':
         response = await processAttendance(operation, entityId, data);
         break;
-      case 'therapists':
-        response = await processTherapist(operation, entityId, data);
+      case 'staff':
+        response = await processStaff(operation, entityId, data);
+        break;
+      case 'clients':
+        response = await processClient(operation, entityId, data);
+        break;
+      case 'clientPackages':
+        response = await processClientPackage(operation, entityId, data);
+        break;
+      case 'clientNotes':
+        response = await processClientNote(operation, entityId, data);
+        break;
+      case 'clientConsents':
+        response = await processClientConsent(operation, entityId, data);
+        break;
+      case 'packageDefinitions':
+        response = await processPackageDefinition(operation, entityId, data);
+        break;
+      case 'products':
+        response = await processProduct(operation, entityId, data);
+        break;
+      case 'stockLevels':
+        response = await processStockLevel(operation, entityId, data);
+        break;
+      case 'stockMovements':
+        response = await processStockMovement(operation, entityId, data);
+        break;
+      case 'expenses':
+        response = await processExpense(operation, entityId, data);
         break;
       default:
         throw new Error(`Unknown entity: ${entity}`);
@@ -147,7 +192,7 @@ async function processAttendance(operation: string, entityId: string, data: any)
   }
 }
 
-async function processTherapist(operation: string, entityId: string, data: any) {
+async function processStaff(operation: string, entityId: string, data: any) {
   switch (operation) {
     case 'create':
       return api.post('/staff', data);
@@ -155,6 +200,112 @@ async function processTherapist(operation: string, entityId: string, data: any) 
       return api.patch(`/staff/${entityId}`, data);
     case 'delete':
       return api.delete(`/staff/${entityId}`);
+  }
+}
+
+async function processClient(operation: string, entityId: string, data: any) {
+  switch (operation) {
+    case 'create':
+      return api.post('/clients', data);
+    case 'update':
+      return api.patch(`/clients/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/clients/${entityId}`);
+  }
+}
+
+async function processClientPackage(operation: string, entityId: string, data: any) {
+  switch (operation) {
+    case 'create':
+      return api.post('/packages/purchase', data);
+    case 'update':
+      return api.patch(`/packages/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/packages/${entityId}`);
+  }
+}
+
+async function processClientNote(operation: string, entityId: string, data: any) {
+  // Note: The API uses /clients/:id/notes for creating notes
+  // For offline, we need to know the clientId
+  const clientId = data.clientId;
+  switch (operation) {
+    case 'create':
+      return api.post(`/clients/${clientId}/notes`, data);
+    case 'update':
+      // Notes are typically not updated, but if needed
+      return api.patch(`/clients/${clientId}/notes/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/clients/${clientId}/notes/${entityId}`);
+  }
+}
+
+async function processClientConsent(operation: string, entityId: string, data: any) {
+  const clientId = data.clientId;
+  switch (operation) {
+    case 'create':
+      return api.post(`/clients/${clientId}/consents`, data);
+    case 'update':
+      return api.patch(`/clients/${clientId}/consents/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/clients/${clientId}/consents/${entityId}`);
+  }
+}
+
+async function processPackageDefinition(operation: string, entityId: string, data: any) {
+  switch (operation) {
+    case 'create':
+      return api.post('/packages/definitions', data);
+    case 'update':
+      return api.patch(`/packages/definitions/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/packages/definitions/${entityId}`);
+  }
+}
+
+async function processProduct(operation: string, entityId: string, data: any) {
+  switch (operation) {
+    case 'create':
+      return api.post('/products', data);
+    case 'update':
+      return api.patch(`/products/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/products/${entityId}`);
+  }
+}
+
+async function processStockLevel(operation: string, entityId: string, data: any) {
+  // Stock levels are typically updated via stock movements, not directly
+  // But we support syncing them if needed
+  switch (operation) {
+    case 'create':
+      return api.post('/stock', data);
+    case 'update':
+      return api.patch(`/stock/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/stock/${entityId}`);
+  }
+}
+
+async function processStockMovement(operation: string, entityId: string, data: any) {
+  switch (operation) {
+    case 'create':
+      return api.post('/stock/movements', data);
+    case 'update':
+      return api.patch(`/stock/movements/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/stock/movements/${entityId}`);
+  }
+}
+
+async function processExpense(operation: string, entityId: string, data: any) {
+  switch (operation) {
+    case 'create':
+      return api.post('/expenses', data);
+    case 'update':
+      return api.patch(`/expenses/${entityId}`, data);
+    case 'delete':
+      return api.delete(`/expenses/${entityId}`);
   }
 }
 

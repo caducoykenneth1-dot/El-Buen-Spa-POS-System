@@ -1,12 +1,15 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { RolesService } from './roles.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequireRoles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
 
 @ApiTags('roles')
 @Controller('roles')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('owner')
 @ApiBearerAuth()
 export class RolesController {
   constructor(private rolesService: RolesService) {}
@@ -26,37 +29,35 @@ export class RolesController {
   @Post()
   @ApiOperation({ summary: 'Create role (owner only)' })
   async create(@Body() data: any, @CurrentUser() user: any) {
-    if (!user.roles.includes('owner')) {
-      return { message: 'Only owners can create roles' };
-    }
+    this.requireOwner(user);
     return this.rolesService.create(data);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update role (owner only)' })
   async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
-    if (!user.roles.includes('owner')) {
-      return { message: 'Only owners can update roles' };
-    }
+    this.requireOwner(user);
     return this.rolesService.update(id, data);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete role (owner only)' })
   async delete(@Param('id') id: string, @CurrentUser() user: any) {
-    if (!user.roles.includes('owner')) {
-      return { message: 'Only owners can delete roles' };
-    }
+    this.requireOwner(user);
     return this.rolesService.delete(id);
   }
 
   @Post('seed')
   @ApiOperation({ summary: 'Seed default roles (owner only)' })
   async seed(@CurrentUser() user: any) {
-    if (!user.roles.includes('owner')) {
-      return { message: 'Only owners can seed roles' };
-    }
+    this.requireOwner(user);
     await this.rolesService.seedDefaultRoles();
     return { message: 'Default roles seeded' };
+  }
+
+  private requireOwner(user: any) {
+    if (!user.roles.some((role: string) => ['owner', 'admin'].includes(role.toLowerCase()))) {
+      throw new ForbiddenException('Only an Owner can manage roles');
+    }
   }
 }

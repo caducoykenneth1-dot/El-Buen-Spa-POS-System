@@ -1,12 +1,15 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { BranchesService } from './branches.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequireRoles } from '../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
 
 @ApiTags('branches')
 @Controller('branches')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@RequireRoles('manager')
 @ApiBearerAuth()
 export class BranchesController {
   constructor(private branchesService: BranchesService) {}
@@ -14,7 +17,7 @@ export class BranchesController {
   @Get()
   @ApiOperation({ summary: 'Get all branches' })
   async findAll(@CurrentUser() user: any) {
-    if (user.roles.includes('owner')) {
+    if (this.isOwner(user)) {
       return this.branchesService.findAll();
     }
     return this.branchesService.findById(user.branchId);
@@ -23,36 +26,32 @@ export class BranchesController {
   @Get(':id')
   @ApiOperation({ summary: 'Get branch by ID' })
   async findOne(@Param('id') id: string, @CurrentUser() user: any) {
-    if (!user.roles.includes('owner') && id !== user.branchId) {
-      return { message: 'Access denied' };
-    }
+    if (!this.isOwner(user) && id !== user.branchId) throw new ForbiddenException('Access denied');
     return this.branchesService.findById(id);
   }
 
   @Post()
+  @RequireRoles('owner')
   @ApiOperation({ summary: 'Create branch (owner only)' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
-    if (!user.roles.includes('owner')) {
-      return { message: 'Only owners can create branches' };
-    }
+  async create(@Body() data: any) {
     return this.branchesService.create(data);
   }
 
   @Patch(':id')
+  @RequireRoles('owner')
   @ApiOperation({ summary: 'Update branch' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
-    if (!user.roles.includes('owner') && id !== user.branchId) {
-      return { message: 'Access denied' };
-    }
+  async update(@Param('id') id: string, @Body() data: any) {
     return this.branchesService.update(id, data);
   }
 
   @Delete(':id')
+  @RequireRoles('owner')
   @ApiOperation({ summary: 'Deactivate branch (owner only)' })
-  async delete(@Param('id') id: string, @CurrentUser() user: any) {
-    if (!user.roles.includes('owner')) {
-      return { message: 'Only owners can deactivate branches' };
-    }
+  async delete(@Param('id') id: string) {
     return this.branchesService.delete(id);
+  }
+
+  private isOwner(user: any): boolean {
+    return user.roles.some((role: string) => ['owner', 'admin'].includes(role.toLowerCase()));
   }
 }
