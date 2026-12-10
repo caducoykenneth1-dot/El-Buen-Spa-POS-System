@@ -1,10 +1,42 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+
+const RETRYABLE_CONNECTION_ERROR_CODES = new Set(['P1001', 'P1002', 'P1017']);
+const INITIAL_RETRY_DELAY_MS = 1000;
+const MAX_RETRY_DELAY_MS = 30000;
+
+function getErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('errorCode' in error)) {
+    return undefined;
+  }
+
+  return typeof error.errorCode === 'string' ? error.errorCode : undefined;
+}
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
-  async onModuleInit() {
-    await this.$connect();
+  private readonly logger = new Logger(PrismaService.name);
+
+  async onModuleInit(): Promise<void> {
+    let retryDelayMs = INITIAL_RETRY_DELAY_MS;
+
+    while (true) {
+      try {
+        await this.$connect();
+        return;
+      } catch (error) {
+        const errorCode = getErrorCode(error);
+        if (!errorCode || !RETRYABLE_CONNECTION_ERROR_CODES.has(errorCode)) {
+          throw error;
+        }
+
+        this.logger.warn(
+          `Database unavailable (${errorCode}); retrying in ${retryDelayMs / 1000}s`,
+        );
+        await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
+        retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
+      }
+    }
   }
 
   async onModuleDestroy() {

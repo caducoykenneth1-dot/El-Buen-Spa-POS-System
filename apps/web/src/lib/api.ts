@@ -95,6 +95,7 @@ export interface OfflineMutationOptions<T> {
   operation: 'create' | 'update' | 'delete';
   entityId: string;
   data: T;
+  queueData?: Record<string, unknown>;
   apiCall: () => Promise<any>;
   onSuccess?: (serverData: any) => void;
   onOffline?: (localData: T) => void;
@@ -105,6 +106,7 @@ export async function offlineMutation<T>({
   operation,
   entityId,
   data,
+  queueData,
   apiCall,
   onSuccess,
   onOffline,
@@ -138,12 +140,17 @@ export async function offlineMutation<T>({
       (error.response?.status === 0);
 
     if (isNetworkError) {
+      const syncPayload = queueData ?? data;
+      if (typeof syncPayload !== 'object' || syncPayload === null || Array.isArray(syncPayload)) {
+        throw new TypeError('Offline mutations require an object payload');
+      }
+
       // Save to IndexedDB
       const { db } = await import('./db');
       await (db as any)[entity].put(localData);
 
       // Add to sync queue
-      addToQueue(operation, entity, entityId, localData);
+      await addToQueue(operation, entity, entityId, syncPayload);
 
       if (onOffline) onOffline(localData);
 

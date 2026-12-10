@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Clock, Users, CheckCircle, AlertCircle, RotateCcw, Plus, WifiOff, Activity, Timer, Calendar, Zap, Radio } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { AttendanceCheckInModal } from './AttendanceCheckInModal';
@@ -62,6 +63,14 @@ interface CashSessionSummary {
   status: string;
   openingAmount: number;
   currentAmount: number;
+  openedAt: string;
+}
+
+interface CashSessionResponse {
+  id: string;
+  status: string;
+  openingFloat: number;
+  expectedCash: number;
   openedAt: string;
 }
 
@@ -137,15 +146,18 @@ export function LiveDashboardPage() {
       const appointmentData = appointmentsRes.data.data;
 
       // Fetch cash session
-      let cashSessionData = null;
-      try {
-        const cashRes = await api.get('/cash-session/current', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        cashSessionData = cashRes.data;
-      } catch (e) {
-        // No active cash session
-      }
+      const cashRes = await api.get<CashSessionResponse | null>('/cash-sessions/current', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const cashSessionData: CashSessionSummary | null = cashRes.data
+        ? {
+            id: cashRes.data.id,
+            status: cashRes.data.status,
+            openingAmount: cashRes.data.openingFloat,
+            currentAmount: cashRes.data.expectedCash,
+            openedAt: cashRes.data.openedAt,
+          }
+        : null;
 
       const therapistsWithAppointments = attendanceRes.data.map((t: any) => {
         const therapistAppointments = appointmentData.filter(
@@ -461,9 +473,8 @@ export function LiveDashboardPage() {
         </div>
         <div className="divide-y divide-neutral-200">
           {loading ? (
-            <div className="p-8 text-center">
-              <RotateCcw className="h-8 w-8 animate-spin text-primary-600 mx-auto mb-2" />
-              <p className="text-neutral-500">Loading therapist status...</p>
+            <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading therapist status">
+              {Array.from({ length: 6 }, (_, i) => <div key={i} className="rounded-xl border border-neutral-200 p-4"><div className="mb-4 flex items-center gap-3"><Skeleton className="h-10 w-10 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-1/3" /></div></div><Skeleton className="h-8 w-full" /></div>)}
             </div>
           ) : therapists.length === 0 ? (
             <div className="p-8 text-center text-neutral-500">
@@ -667,9 +678,8 @@ export function LiveDashboardPage() {
         </div>
         <div className="divide-y divide-neutral-200">
           {loading ? (
-            <div className="p-8 text-center">
-              <RotateCcw className="h-8 w-8 animate-spin text-primary-600 mx-auto mb-2" />
-              <p className="text-neutral-500">Loading appointments...</p>
+            <div className="p-4" role="status" aria-label="Loading appointments">
+              <SkeletonRows rows={5} />
             </div>
           ) : appointments.length === 0 ? (
             <div className="p-8 text-center text-neutral-500">

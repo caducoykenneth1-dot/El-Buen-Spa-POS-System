@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { GripVertical, ArrowUp, ArrowDown, RotateCcw, Loader2, Shield, Users } from 'lucide-react';
+import { GripVertical, ArrowUp, ArrowDown, RotateCcw, Shield, Users } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
+import { SkeletonRows } from '../../../components/ui/Skeleton';
 import { Modal } from '../../../components/ui/Modal';
 import { useRotationQueue, useUpdateRotationPositions, useResetRotationToSeniority } from '../hooks/useStaff';
 import type { Staff } from '../types';
@@ -74,9 +75,8 @@ export function RotationQueueManager({ isAdmin = true }: RotationQueueManagerPro
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-12 text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary-600 mx-auto mb-2" />
-          <p className="text-neutral-500">Loading rotation queue...</p>
+        <CardContent className="py-6" role="status" aria-label="Loading rotation queue">
+          <SkeletonRows rows={6} />
         </CardContent>
       </Card>
     );

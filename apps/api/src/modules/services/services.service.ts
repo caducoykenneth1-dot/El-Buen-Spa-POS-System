@@ -1,12 +1,22 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  CreateServiceDto,
+  CreateServiceVariantDto,
+  UpdateServiceDto,
+  UpdateServiceVariantDto,
+} from './services.dto';
 
 @Injectable()
 export class ServicesService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(branchId: string, query: { category?: string; active?: boolean; page?: number; limit?: number }) {
-    const { category, active, page = 1, limit = 50 } = query;
+  async findAll(branchId: string, query: { category?: string; active?: boolean; page?: number | string; limit?: number | string }) {
+    const { category, active } = query;
+    const requestedPage = Number(query.page);
+    const requestedLimit = Number(query.limit);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const limit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? requestedLimit : 50;
     const where: any = { branchId };
     if (category) where.category = category;
     if (active !== undefined) where.isActive = active;
@@ -34,14 +44,20 @@ export class ServicesService {
     return service;
   }
 
-  async create(branchId: string, data: any) {
+  async create(branchId: string, data: CreateServiceDto) {
     const existing = await this.prisma.service.findFirst({ where: { branchId, code: data.code } });
     if (existing) throw new ConflictException('Service code already exists');
     return this.prisma.service.create({ data: { ...data, branchId } });
   }
 
-  async update(id: string, branchId: string, data: any) {
-    await this.findById(id, branchId);
+  async update(id: string, branchId: string, data: UpdateServiceDto) {
+    const service = await this.findById(id, branchId);
+    if (data.code && data.code !== service.code) {
+      const duplicate = await this.prisma.service.findFirst({
+        where: { branchId, code: data.code },
+      });
+      if (duplicate) throw new ConflictException('Service code already exists');
+    }
     return this.prisma.service.update({ where: { id }, data });
   }
 
@@ -50,17 +66,33 @@ export class ServicesService {
     return this.prisma.service.update({ where: { id }, data: { isActive: false } });
   }
 
-  async addVariant(serviceId: string, branchId: string, data: any) {
+  async addVariant(serviceId: string, branchId: string, data: CreateServiceVariantDto) {
     await this.findById(serviceId, branchId);
-    return this.prisma.serviceVariant.create({ data: { serviceId, ...data } });
+    return this.prisma.$transaction(async (transaction) => {
+      if (data.isDefault) {
+        await transaction.serviceVariant.updateMany({
+          where: { serviceId, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
+      return transaction.serviceVariant.create({ data: { ...data, serviceId } });
+    });
   }
 
-  async updateVariant(variantId: string, branchId: string, data: any) {
+  async updateVariant(variantId: string, branchId: string, data: UpdateServiceVariantDto) {
     const variant = await this.prisma.serviceVariant.findFirst({
       where: { id: variantId, service: { branchId } },
     });
     if (!variant) throw new NotFoundException('Variant not found');
-    return this.prisma.serviceVariant.update({ where: { id: variantId }, data });
+    return this.prisma.$transaction(async (transaction) => {
+      if (data.isDefault) {
+        await transaction.serviceVariant.updateMany({
+          where: { serviceId: variant.serviceId, isDefault: true, id: { not: variantId } },
+          data: { isDefault: false },
+        });
+      }
+      return transaction.serviceVariant.update({ where: { id: variantId }, data });
+    });
   }
 
   async addConsumable(serviceId: string, branchId: string, data: { productId: string; quantity: number }) {

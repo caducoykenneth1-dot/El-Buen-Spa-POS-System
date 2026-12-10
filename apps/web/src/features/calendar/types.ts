@@ -6,6 +6,8 @@ export interface Client {
   id: string;
   code: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   phone?: string;
   dateOfBirth?: string;
@@ -23,10 +25,13 @@ export interface ServiceVariant {
   durationMin: number;
   price: number;
   serviceId: string;
+  isDefault?: boolean;
+  sortOrder?: number;
 }
 
 export interface Service {
   id: string;
+  code: string;
   name: string;
   description?: string;
   category: string;
@@ -34,6 +39,8 @@ export interface Service {
   basePrice: number;
   taxRate: number;
   isActive: boolean;
+  requiresRoom?: boolean;
+  bufferMin?: number;
   variants: ServiceVariant[];
   consumables?: Array<{
     productId: string;
@@ -92,7 +99,7 @@ export interface Appointment {
   code: string;
   branchId: string;
   clientId: string;
-  roomId?: string;
+  roomId?: string | null;
   startTime: string;
   endTime: string;
   totalDuration: number;
@@ -147,7 +154,7 @@ export interface UpdateAppointmentData {
   serviceIds?: string[];
   variantIds?: string[];
   staffIds?: string[];
-  roomId?: string;
+  roomId?: string | null;
   startTime?: string;
   endTime?: string;
   notes?: string;
@@ -163,8 +170,8 @@ export interface CalendarViewState {
 export interface TimeSlot {
   start: Date;
   end: Date;
-  staffId?: string;
-  roomId?: string;
+  staffId?: string | null;
+  roomId?: string | null;
 }
 
 export interface AppointmentStatusConfig {

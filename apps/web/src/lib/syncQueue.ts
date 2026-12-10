@@ -6,22 +6,22 @@ const MAX_RETRIES = 5;
 let isProcessing = false;
 let onlineListenerAdded = false;
 
-export function addToQueue(
+export function addToQueue<T extends object>(
   operation: 'create' | 'update' | 'delete',
   entity: 'appointments' | 'orders' | 'cashSessions' | 'attendance' | 'staff' | 'clients' | 'clientPackages' | 'clientNotes' | 'clientConsents' | 'packageDefinitions' | 'products' | 'stockLevels' | 'stockMovements' | 'expenses',
   entityId: string,
-  data: Record<string, unknown>
-): void {
+  data: T
+): Promise<number> {
   const queueItem: Omit<SyncQueueItem, 'id'> = {
     operation,
     entity,
     entityId,
-    data,
+    data: Object.fromEntries(Object.entries(data)),
     timestamp: Date.now(),
     retries: 0,
   };
 
-  db.syncQueue.add(queueItem as SyncQueueItem).catch(console.error);
+  return db.syncQueue.add(queueItem as SyncQueueItem);
 }
 
 async function getTable(entity: string) {
@@ -152,8 +152,30 @@ async function processAppointment(operation: string, entityId: string, data: any
   switch (operation) {
     case 'create':
       return api.post('/appointments', data);
-    case 'update':
-      return api.patch(`/appointments/${entityId}`, data);
+    case 'update': {
+      switch (data.status) {
+        case 'ARRIVED':
+          return api.post(`/appointments/${entityId}/check-in`);
+        case 'IN_SERVICE':
+          return api.post(`/appointments/${entityId}/start-service`);
+        case 'COMPLETED':
+          return api.post(`/appointments/${entityId}/complete`);
+        case 'CANCELLED':
+          return api.post(`/appointments/${entityId}/cancel`, {
+            reason: data.cancelReason || data.reason || 'Cancelled while offline',
+          });
+        case 'NO_SHOW':
+          return api.post(`/appointments/${entityId}/no-show`);
+        case 'BOOKED':
+        case 'CONFIRMED':
+          return api.post(`/appointments/${entityId}/status`, {
+            status: data.status,
+            reason: data.cancelReason || data.reason,
+          });
+        default:
+          return api.patch(`/appointments/${entityId}`, data);
+      }
+    }
     case 'delete':
       return api.delete(`/appointments/${entityId}`);
   }
@@ -162,6 +184,7 @@ async function processAppointment(operation: string, entityId: string, data: any
 async function processOrder(operation: string, entityId: string, data: any) {
   switch (operation) {
     case 'create':
+      if (data.orderId) return api.post('/payments', data);
       return api.post('/orders', data);
     case 'update':
       return api.patch(`/orders/${entityId}`, data);
@@ -173,9 +196,13 @@ async function processOrder(operation: string, entityId: string, data: any) {
 async function processCashSession(operation: string, entityId: string, data: any) {
   switch (operation) {
     case 'create':
-      return api.post('/cash-sessions', data);
+      if (data.cashSessionId) {
+        const { cashSessionId, ...movement } = data;
+        return api.post(`/cash-sessions/${cashSessionId}/movements`, movement);
+      }
+      return api.post('/cash-sessions/open', data);
     case 'update':
-      return api.patch(`/cash-sessions/${entityId}`, data);
+      return api.post(`/cash-sessions/${entityId}/close`, { actualCash: data.actualCash });
     case 'delete':
       return api.delete(`/cash-sessions/${entityId}`);
   }
@@ -219,7 +246,14 @@ async function processClientPackage(operation: string, entityId: string, data: a
     case 'create':
       return api.post('/packages/purchase', data);
     case 'update':
-      return api.patch(`/packages/${entityId}`, data);
+      if (data._syncAction === 'use-session') {
+        const payload = { ...data };
+        delete payload._syncAction;
+        return api.post(`/packages/${entityId}/use-session`, payload);
+      }
+      throw new Error('Unsupported client package sync operation');
+    default:
+      throw new Error(`Unsupported client package operation: ${operation}`);
     case 'delete':
       return api.delete(`/packages/${entityId}`);
   }
@@ -229,12 +263,14 @@ async function processClientNote(operation: string, entityId: string, data: any)
   // Note: The API uses /clients/:id/notes for creating notes
   // For offline, we need to know the clientId
   const clientId = data.clientId;
+  const payload = { ...data };
+  delete payload.clientId;
   switch (operation) {
     case 'create':
-      return api.post(`/clients/${clientId}/notes`, data);
+      return api.post(`/clients/${clientId}/notes`, payload);
     case 'update':
       // Notes are typically not updated, but if needed
-      return api.patch(`/clients/${clientId}/notes/${entityId}`, data);
+      return api.patch(`/clients/${clientId}/notes/${entityId}`, payload);
     case 'delete':
       return api.delete(`/clients/${clientId}/notes/${entityId}`);
   }
@@ -242,11 +278,13 @@ async function processClientNote(operation: string, entityId: string, data: any)
 
 async function processClientConsent(operation: string, entityId: string, data: any) {
   const clientId = data.clientId;
+  const payload = { ...data };
+  delete payload.clientId;
   switch (operation) {
     case 'create':
-      return api.post(`/clients/${clientId}/consents`, data);
+      return api.post(`/clients/${clientId}/consents`, payload);
     case 'update':
-      return api.patch(`/clients/${clientId}/consents/${entityId}`, data);
+      return api.patch(`/clients/${clientId}/consents/${entityId}`, payload);
     case 'delete':
       return api.delete(`/clients/${clientId}/consents/${entityId}`);
   }

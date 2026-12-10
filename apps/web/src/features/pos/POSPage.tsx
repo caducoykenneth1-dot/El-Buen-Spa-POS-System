@@ -1,9 +1,9 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { ShoppingCart, User, CreditCard, AlertCircle, Loader2, X, UserPlus } from 'lucide-react';
+import { ShoppingCart, User, AlertCircle, Loader2, X, UserPlus } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useCartStore } from './hooks/useCart';
-import { useCurrentCashSession } from './hooks/usePOS';
+import { useCurrentCashSession, useServices } from './hooks/usePOS';
 import { ServiceProductCatalog } from './components/ServiceProductCatalog';
 import { CartPanel } from './components/CartPanel';
 import { PaymentPanel } from './components/PaymentPanel';
@@ -82,7 +82,9 @@ export function POSPage() {
 
   // API hooks
   const { data: cashSession } = useCurrentCashSession();
+  const { data: services = [] } = useServices(undefined, true);
   const { data: activeSessions = [], refetch: refetchSessions } = useActiveSessions();
+  const quickAddOnServices = services.filter((service) => service.category.toLocaleLowerCase() === 'add-on');
 
   // UI state
   const [showPayment, setShowPayment] = useState(false);
@@ -165,7 +167,7 @@ export function POSPage() {
         const lineTotal = discountedPrice + taxAmount;
 
         return {
-          type: item.type,
+          type: item.type === 'ADD_ON' ? 'SERVICE' : item.type === 'PACKAGE_SESSION' ? 'PACKAGE' : item.type,
           name: item.name,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
@@ -180,9 +182,25 @@ export function POSPage() {
           variantId: item.variantId || item.selectedProductVariantId,
         };
       });
+      if (tipAmount > 0) {
+        orderItems.push({
+          type: 'TIP',
+          name: 'Tip',
+          quantity: 1,
+          unitPrice: tipAmount,
+          discount: 0,
+          taxRate: 0,
+          taxAmount: 0,
+          lineTotal: tipAmount,
+          notes: undefined,
+          serviceId: undefined,
+          productId: undefined,
+          packageDefId: undefined,
+          variantId: undefined,
+        });
+      }
 
       const requiresPin = items.some((item) => {
-        if (item.type === 'PACKAGE_SESSION' && item.unitPrice === 0) return false;
         const isCatalogItem = item.type === 'SERVICE' || item.type === 'PRODUCT';
         return !isCatalogItem || item.sourceId.startsWith('addon-') || item.catalogPrice === undefined || item.unitPrice !== item.catalogPrice || item.discountValue !== 0;
       });
@@ -193,8 +211,13 @@ export function POSPage() {
         reference: alloc.reference,
         metadata: alloc.packageSessionId ? { packageSessionId: alloc.packageSessionId } : undefined,
       }));
+      const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
 
       // Create order
+      const savedIdempotencyKey = pendingPinPayload.idempotencyKey;
+      const idempotencyKey = approvalId && typeof savedIdempotencyKey === 'string'
+        ? savedIdempotencyKey
+        : crypto.randomUUID();
       const orderData = {
         clientId,
         clientName,
@@ -206,10 +229,11 @@ export function POSPage() {
         total: grandTotal,
         tipAmount,
         notes,
-        status: payments.some(p => p.method === 'UNPAID') ? 'PARTIALLY_PAID' : 'PAID',
+        status: paidAmount >= grandTotal ? 'PAID' : paidAmount > 0 ? 'PARTIAL' : 'OPEN',
         cashSessionId: cashSession?.id,
         appointmentId,
         payments,
+        idempotencyKey,
         ...(approvalId ? { approvalId } : {}),
       };
 
@@ -228,7 +252,7 @@ export function POSPage() {
       const result = await offlineMutation({
         entity: 'orders',
         operation: 'create',
-        entityId: `temp-${Date.now()}`,
+        entityId: `temp-${idempotencyKey}`,
         data: orderData,
         apiCall: () => api.post('/orders', orderData),
         onSuccess: (serverData) => {
@@ -267,11 +291,11 @@ export function POSPage() {
     } catch (err: any) {
       console.error('Payment failed:', err);
       setError(err.message || 'Failed to process payment. Please try again.');
+      throw err;
     } finally {
       setIsProcessing(false);
-      setShowPayment(false);
     }
-  }, [items, clientId, clientName, clientPhone, totals, tipAmount, notes, appointmentId, cashSession, isAdmin, isOnline]);
+  }, [items, clientId, clientName, clientPhone, totals, tipAmount, notes, appointmentId, cashSession, isAdmin, isOnline, pendingPinPayload]);
 
   const handleReceiptClose = useCallback(() => {
     setShowReceipt(false);
@@ -292,19 +316,6 @@ export function POSPage() {
     clearCart();
     setAppointment(undefined);
   }, [clearCart, setAppointment]);
-
-  // Add-on buttons
-  const handleAddExtension = useCallback(() => {
-    addProduct({
-      id: 'addon-extension-30',
-      name: '30-min Extension',
-      category: 'Add-on',
-      basePrice: 20000, // ₱200
-      taxRate: 0.12,
-      stockQuantity: 999,
-      variants: [],
-    } as any);
-  }, [addProduct]);
 
   return (
     <div className="h-[calc(100dvh-4rem)] min-h-0 flex flex-col overflow-hidden">
@@ -402,15 +413,17 @@ export function POSPage() {
           <div className="p-4 border-t border-neutral-200 bg-white">
             <h3 className="text-sm font-semibold text-neutral-500 uppercase tracking-wider mb-3">Quick Add-ons</h3>
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleAddExtension}
-                className="flex-1 min-w-[140px]"
-              >
-                <CreditCard className="h-4 w-4 mr-1" />
-                30-min Extension (₱200)
-              </Button>
+              {quickAddOnServices.map((service) => (
+                <Button
+                  key={service.id}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleAddService(service)}
+                  className="flex-1 min-w-[140px]"
+                >
+                  {service.name} (₱{(service.basePrice / 100).toLocaleString('en-PH')})
+                </Button>
+              ))}
               <Button
                 variant="secondary"
                 size="sm"
@@ -425,7 +438,7 @@ export function POSPage() {
         </div>
 
         {/* Right Panel - Cart & Active Sessions */}
-        <div className="w-full lg:w-96 flex flex-col">
+        <div className="min-h-0 w-full lg:w-96 flex flex-col">
           {/* Active Sessions Panel */}
           {activeSessions.length > 0 && (
             <Card className="mb-3 overflow-hidden">

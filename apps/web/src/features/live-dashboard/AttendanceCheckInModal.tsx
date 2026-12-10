@@ -24,6 +24,21 @@ interface AttendanceCheckInModalProps {
   onSuccess: () => void;
 }
 
+function getCameraStartErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      return 'Camera access was denied. Allow camera access in your browser settings, then try again.';
+    }
+    if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+      return 'No camera was found. Connect a camera to this kiosk and try again.';
+    }
+    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+      return 'The camera is already in use by another app. Close it there and try again.';
+    }
+  }
+  return 'Unable to start the camera. Allow camera access and use HTTPS or localhost.';
+}
+
 export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: AttendanceCheckInModalProps) {
   const [therapists, setTherapists] = useState<TherapistAttendance[]>([]);
   const [loading, setLoading] = useState(false);
@@ -94,22 +109,33 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
       verbose: false,
     });
     let disposed = false;
-    const startPromise = scanner.start(
-      { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 240, height: 240 } },
-      (decodedText) => { void handleBadgeScan(decodedText); },
-      () => {
-        if (lastScannedValue.current && noCodeSince.current === null) {
-          noCodeSince.current = Date.now();
-        } else if (noCodeSince.current && Date.now() - noCodeSince.current >= 1500) {
-          lastScannedValue.current = null;
-          noCodeSince.current = null;
-        }
-      },
-    ).catch((scannerError: unknown) => {
+    const startPromise = (async () => {
+      const cameras = await Html5Qrcode.getCameras();
+      const camera = cameras.find(({ label }) => /back|rear|environment/i.test(label)) ?? cameras[0];
+      if (!camera) {
+        const noCameraError = new Error('No camera was found.');
+        noCameraError.name = 'NotFoundError';
+        throw noCameraError;
+      }
+      if (disposed) return;
+
+      await scanner.start(
+        camera.id,
+        { fps: 10, qrbox: { width: 240, height: 240 } },
+        (decodedText) => { void handleBadgeScan(decodedText); },
+        () => {
+          if (lastScannedValue.current && noCodeSince.current === null) {
+            noCodeSince.current = Date.now();
+          } else if (noCodeSince.current && Date.now() - noCodeSince.current >= 1500) {
+            lastScannedValue.current = null;
+            noCodeSince.current = null;
+          }
+        },
+      );
+    })().catch((scannerError: unknown) => {
       console.error('Failed to start attendance QR scanner:', scannerError);
       if (!disposed) {
-        setError('Unable to start the camera. Allow camera access and use HTTPS or localhost.');
+        setError(getCameraStartErrorMessage(scannerError));
         setScannerActive(false);
       }
     });
@@ -142,7 +168,7 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
     setTherapists(prev =>
       prev.map(t =>
         t.staffId === staffId
-          ? { ...t, status: t.status === 'PRESENT' ? 'ABSENT' : 'PRESENT' }
+          ? { ...t, status: t.status === 'PRESENT' || t.status === 'LATE' ? 'ABSENT' : 'PRESENT' }
           : t
       )
     );
@@ -219,7 +245,7 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
               };
 
               await db.attendance.put(attendanceRecord);
-              addToQueue('create', 'attendance', attendanceRecord.id, attendanceRecord);
+              await addToQueue('create', 'attendance', attendanceRecord.id, attendanceRecord);
             })
           );
 
@@ -295,7 +321,14 @@ export function AttendanceCheckInModal({ isOpen, onClose, onSuccess }: Attendanc
               {scannerActive ? 'Stop camera' : 'Start camera'}
             </Button>
           </div>
-          {scannerActive && <div id="attendance-qr-reader" className="mt-4 overflow-hidden rounded-lg" />}
+          {scannerActive && (
+            <>
+              <p className="mt-3 text-sm text-neutral-600">
+                Hold the staff QR badge inside the scan box until it is recognized.
+              </p>
+              <div id="attendance-qr-reader" className="mt-4 overflow-hidden rounded-lg" />
+            </>
+          )}
           {scanMessage && <p className="mt-3 text-sm font-medium text-green-700" role="status">{scanMessage}</p>}
         </section>
 

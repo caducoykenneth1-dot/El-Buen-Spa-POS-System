@@ -94,14 +94,14 @@ interface PaymentAllocation {
 }
 
 interface PaymentPanelProps {
-  onComplete: (allocations: PaymentAllocation[]) => void;
+  onComplete: (allocations: PaymentAllocation[]) => Promise<void> | void;
   isOpen: boolean;
   onClose: () => void;
   isProcessing: boolean;
 }
 
 export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: PaymentPanelProps) {
-  const { getTotals, tipAmount, clearCart } = useCartStore();
+  const { getTotals, tipAmount } = useCartStore();
   const { data: cashSession } = useCurrentCashSession();
 
   const totals = getTotals();
@@ -114,6 +114,7 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
   const [packageSessionId, setPackageSessionId] = useState<string>('');
   const [showPackageSelector, setShowPackageSelector] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unpaidSelected, setUnpaidSelected] = useState(false);
 
   const selectedMethodConfig = PAYMENT_METHODS.find(m => m.id === selectedMethod);
 
@@ -133,6 +134,11 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
 
   const handleAddAllocation = useCallback(() => {
     setError(null);
+
+    if (selectedMethod === 'UNPAID') {
+      setUnpaidSelected(true);
+      return;
+    }
 
     if (remainingAmount <= 0) {
       setError('Order is already fully paid');
@@ -195,13 +201,8 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
   }, []);
 
   const handleProcessPayment = useCallback(async () => {
-    if (!isFullyPaid) {
-      setError('Payment amount does not match total');
-      return;
-    }
-
-    if (allocations.length === 0) {
-      setError('No payment methods added');
+    if (!isFullyPaid && allocations.length === 0 && !unpaidSelected) {
+      setError('Add a payment or mark the balance as unpaid');
       return;
     }
 
@@ -213,13 +214,12 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
     }
 
     try {
-      onComplete(allocations);
-      clearCart();
+      await onComplete(allocations);
       onClose();
     } catch (err) {
-      setError('Failed to process payment. Please try again.');
+      setError(err instanceof Error ? err.message : 'Failed to process payment. Please try again.');
     }
-  }, [isFullyPaid, allocations, cashSession, onComplete, clearCart, onClose]);
+  }, [isFullyPaid, allocations, unpaidSelected, cashSession, onComplete, onClose]);
 
   const getMethodIcon = (methodId: string) => {
     const method = PAYMENT_METHODS.find(m => m.id === methodId);
@@ -385,6 +385,7 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
                         className={clsx('h-20 flex-col gap-2', method.id === 'UNPAID' && 'border-red-200 text-red-700 hover:bg-red-50')}
                         onClick={() => {
                           setSelectedMethod(method.id);
+                          if (method.id !== 'UNPAID') setUnpaidSelected(false);
                           setShowPackageSelector(method.id === 'PACKAGE_SESSION');
                           setError(null);
                         }}
@@ -457,6 +458,12 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
                 </div>
               )}
 
+              {selectedMethod === 'UNPAID' && (
+                <p className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                  The remaining balance will be recorded as due. No payment will be recorded for it.
+                </p>
+              )}
+
               {error && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2 text-red-700">
                   <AlertCircle className="h-5 w-5 flex-shrink-0" />
@@ -471,7 +478,7 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
                 loading={isProcessing}
               >
                 <Plus className="h-4 w-4" />
-                Add Payment
+                {selectedMethod === 'UNPAID' ? 'Mark Balance Unpaid' : 'Add Payment'}
               </Button>
             </CardContent>
           </Card>
@@ -483,10 +490,15 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
             variant="secondary"
             className="w-full"
             onClick={() => {
-              setSelectedMethod('CASH');
-              setCashReceived((grandTotal / 100).toFixed(2));
-              handleAddAllocation();
+              setAllocations([{
+                id: `alloc-${Date.now()}`,
+                method: 'CASH',
+                amount: grandTotal,
+              }]);
+              setUnpaidSelected(false);
+              setError(null);
             }}
+            disabled={grandTotal <= 0}
           >
             <Banknote className="h-4 w-4 mr-2" />
             Quick Cash: ₱{(grandTotal / 100).toLocaleString()}
@@ -506,7 +518,7 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
           </Button>
         )}
 
-        {!isFullyPaid && allocations.length > 0 && (
+        {!isFullyPaid && (allocations.length > 0 || unpaidSelected) && (
           <Button
             variant="secondary"
             className="w-full"
@@ -514,7 +526,7 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
             disabled={isProcessing}
             loading={isProcessing}
           >
-            Process Partial Payment
+            {allocations.length > 0 ? 'Process Partial Payment' : 'Create Unpaid Order'}
           </Button>
         )}
       </div>

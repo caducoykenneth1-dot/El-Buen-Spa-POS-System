@@ -17,7 +17,7 @@ export interface Staff {
   branchId: string;
   userId?: string;
   rotationPosition: number;
-  commissionOverride?: number; // Per-therapist commission override (e.g., 0.25 for 25%)
+  commissionOverride?: number;
   createdAt: string;
   updatedAt: string;
   user?: {
@@ -44,10 +44,8 @@ export interface StaffFormData {
   role: StaffRole;
   hireDate: string;
   status: StaffStatus;
-  branchId: string;
   userId?: string;
   rotationPosition: number;
-  commissionOverride?: number;
 }
 
 export interface Attendance {

@@ -31,6 +31,10 @@ describe('RolesGuard', () => {
     expect(() => guard.canActivate(contextFor('ownerOnly', ['manager']))).toThrow(ForbiddenException);
   });
 
+  it('denies receptionists service-management routes', () => {
+    expect(() => guard.canActivate(contextFor('managerOperation', ['receptionist']))).toThrow(ForbiddenException);
+  });
+
   it('allows managers operational routes and attendance', () => {
     expect(guard.canActivate(contextFor('managerOperation', ['manager']))).toBe(true);
     expect(guard.canActivate(contextFor('attendanceOperation', ['manager']))).toBe(true);

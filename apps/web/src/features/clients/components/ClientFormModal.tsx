@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { User, Mail, Phone, Calendar, MapPin, CheckCircle } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
@@ -34,6 +34,7 @@ export function ClientFormModal({
     register,
     handleSubmit,
     watch,
+    reset,
     formState: { isSubmitting },
   } = useForm<ClientFormData>({
     defaultValues: {
@@ -50,6 +51,24 @@ export function ClientFormModal({
       ...initialData,
     },
   });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    reset({
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      birthDate: '',
+      gender: 'Prefer not to say',
+      address: '',
+      notes: '',
+      marketingOptIn: false,
+      source: 'Walk-in',
+      ...initialData,
+    });
+    setErrors({});
+  }, [isOpen, initialData, reset]);
 
   // Auto-generate full name for display
   const firstName = watch('firstName');

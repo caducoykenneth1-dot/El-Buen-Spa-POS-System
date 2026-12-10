@@ -12,7 +12,7 @@ export class PaymentsService {
   ) {}
 
   async findAll(branchId: string, query: { orderId?: string; dateFrom?: string; dateTo?: string }) {
-    const where: any = {};
+    const where: any = { order: { branchId } };
     if (query.orderId) where.orderId = query.orderId;
     if (query.dateFrom || query.dateTo) {
       where.processedAt = {};

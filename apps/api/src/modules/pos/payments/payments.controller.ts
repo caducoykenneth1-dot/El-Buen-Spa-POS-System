@@ -20,8 +20,9 @@ export class PaymentsController {
     @Query('orderId') orderId?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @CurrentUser() user?: any,
   ) {
-    return this.paymentsService.findAll('', { orderId, dateFrom, dateTo });
+    return this.paymentsService.findAll(user.branchId, { orderId, dateFrom, dateTo });
   }
 
   @Post()

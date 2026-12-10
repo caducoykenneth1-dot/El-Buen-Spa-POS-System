@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { DollarSign, Clock, CheckCircle, XCircle, Loader2, Download } from 'lucide-react';
+import { DollarSign, Clock, CheckCircle, XCircle, Download } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
@@ -8,6 +8,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { PinApprovalModal, type PinProtectedAction } from '../../../components/auth/PinApprovalModal';
 import { useStaffCommissions, useCommissionSummary, useCommissionRules, useCreateCommissionRule, useUpdateCommissionRule } from '../hooks/useStaff';
 import type { CommissionStatus, CommissionRule } from '../types';
+import { SkeletonRows } from '../../../components/ui/Skeleton';
 
 interface CommissionsTabProps {
   staffId: string;
@@ -276,8 +277,8 @@ export function CommissionsTab({ staffId }: CommissionsTabProps) {
         </CardHeader>
         <CardContent>
           {(commissionsLoading || summaryLoading) ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
+            <div className="py-4" role="status" aria-label="Loading commissions">
+              <SkeletonRows rows={5} />
             </div>
           ) : (
             <div className="overflow-x-auto">

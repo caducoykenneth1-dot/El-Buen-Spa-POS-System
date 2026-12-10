@@ -119,8 +119,8 @@ export function PackagePurchaseModal({ isOpen, onClose, onPurchase, isLoading = 
           </label>
 
           {packagesLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-4 border-primary-600 border-t-transparent" />
+            <div className="grid gap-3 py-2 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading packages">
+              {[0, 1, 2].map(i => <div key={i} className="space-y-3 rounded-lg border border-neutral-200 p-4"><div className="h-5 w-2/3 animate-pulse rounded bg-neutral-200/80" /><div className="h-4 w-1/2 animate-pulse rounded bg-neutral-200/80" /><div className="h-8 w-full animate-pulse rounded bg-neutral-200/80" /></div>)}
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 max-h-60 overflow-y-auto">

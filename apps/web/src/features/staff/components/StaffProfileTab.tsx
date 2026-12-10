@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { User, Mail, Phone, Calendar, Building2, Settings, DollarSign } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
@@ -9,6 +9,8 @@ import type { Staff, StaffFormData, StaffRole, StaffStatus } from '../types';
 
 interface StaffProfileTabProps {
   staff: Staff;
+  isEditing: boolean;
+  onEditingChange: (isEditing: boolean) => void;
   onStaffUpdate: () => void;
 }
 
@@ -21,35 +23,39 @@ const ROLE_OPTIONS: { value: StaffRole; label: string }[] = [
 const STATUS_OPTIONS: { value: StaffStatus; label: string }[] = [
   { value: 'ACTIVE', label: 'Active' },
   { value: 'INACTIVE', label: 'Inactive' },
-  { value: 'ON_LEAVE', label: 'On Leave' },
 ];
 
-export function StaffProfileTab({ staff, onStaffUpdate }: StaffProfileTabProps) {
-  const [isEditing, setIsEditing] = useState(false);
+const getStaffFormData = (staff: Staff): Partial<StaffFormData> => ({
+  fullName: staff.fullName,
+  email: staff.email || '',
+  phone: staff.phone || '',
+  role: staff.role,
+  hireDate: staff.hireDate?.split('T')[0] || '',
+  status: staff.status,
+  userId: staff.userId || '',
+  rotationPosition: staff.rotationPosition,
+});
+
+export function StaffProfileTab({ staff, isEditing, onEditingChange, onStaffUpdate }: StaffProfileTabProps) {
   const [formData, setFormData] = useState<Partial<StaffFormData>>({});
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
+  const staffRef = useRef(staff);
+  staffRef.current = staff;
 
   const { data: branches = [] } = useBranches();
   const updateMutation = useUpdateStaff();
 
+  useEffect(() => {
+    if (isEditing) setFormData(getStaffFormData(staffRef.current));
+  }, [isEditing]);
+
   const handleEditClick = () => {
-    setFormData({
-      fullName: staff.fullName,
-      email: staff.email || '',
-      phone: staff.phone || '',
-      role: staff.role,
-      hireDate: staff.hireDate.split('T')[0],
-      status: staff.status,
-      branchId: staff.branchId,
-      userId: staff.userId || '',
-      rotationPosition: staff.rotationPosition,
-      commissionOverride: staff.commissionOverride,
-    });
-    setIsEditing(true);
+    setFormData(getStaffFormData(staff));
+    onEditingChange(true);
   };
 
   const handleCancel = () => {
-    setIsEditing(false);
+    onEditingChange(false);
     setFormData({});
     setErrors({});
   };
@@ -58,11 +64,7 @@ export function StaffProfileTab({ staff, onStaffUpdate }: StaffProfileTabProps) 
     const newErrors: Partial<Record<string, string>> = {};
 
     if (!formData.fullName?.trim()) newErrors.fullName = 'Full name is required';
-    if (!formData.email?.trim()) newErrors.email = 'Email is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email format';
-    if (!formData.phone?.trim()) newErrors.phone = 'Phone is required';
-    if (!formData.branchId) newErrors.branchId = 'Branch is required';
-    if (!formData.hireDate) newErrors.hireDate = 'Hire date is required';
+    if (formData.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email format';
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -76,11 +78,10 @@ export function StaffProfileTab({ staff, onStaffUpdate }: StaffProfileTabProps) 
     try {
       const submitData = { ...formData };
       if (!submitData.userId) delete submitData.userId;
-      if (submitData.commissionOverride === undefined || submitData.commissionOverride === null) delete submitData.commissionOverride;
 
       await updateMutation.mutateAsync({ id: staff.id, data: submitData });
       onStaffUpdate();
-      setIsEditing(false);
+      onEditingChange(false);
       setFormData({});
       setErrors({});
     } catch (err: any) {
@@ -160,14 +161,14 @@ export function StaffProfileTab({ staff, onStaffUpdate }: StaffProfileTabProps) 
                   error={errors.fullName}
                 />
                 <Input
-                  label="Email *"
+                  label="Email"
                   type="email"
                   value={formData.email || ''}
                   onChange={(e) => handleChange('email', e.target.value)}
                   error={errors.email}
                 />
                 <Input
-                  label="Phone *"
+                  label="Phone"
                   type="tel"
                   value={formData.phone || ''}
                   onChange={(e) => handleChange('phone', e.target.value)}
@@ -187,25 +188,12 @@ export function StaffProfileTab({ staff, onStaffUpdate }: StaffProfileTabProps) 
                   </select>
                 </div>
                 <Input
-                  label="Hire Date *"
+                  label="Hire Date"
                   type="date"
                   value={formData.hireDate || ''}
                   onChange={(e) => handleChange('hireDate', e.target.value)}
                   error={errors.hireDate}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1">Branch *</label>
-                  <select
-                    value={formData.branchId || ''}
-                    onChange={(e) => handleChange('branchId', e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  >
-                    {branches.map((branch: any) => (
-                      <option key={branch.id} value={branch.id}>{branch.name}</option>
-                    ))}
-                  </select>
-                  {errors.branchId && <p className="mt-1 text-sm text-red-600">{errors.branchId}</p>}
-                </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <div>
                     <label className="block text-sm font-medium text-neutral-700 mb-1">Status *</label>
@@ -229,20 +217,6 @@ export function StaffProfileTab({ staff, onStaffUpdate }: StaffProfileTabProps) 
                       className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                     />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1">Commission Override (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.1"
-                    value={formData.commissionOverride ?? ''}
-                    onChange={(e) => handleChange('commissionOverride', e.target.value ? parseFloat(e.target.value) / 100 : undefined)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    placeholder="e.g., 25 for 25%"
-                  />
-                  <p className="text-xs text-neutral-500 mt-1">Leave empty for global default</p>
                 </div>
                 <div className="flex justify-end gap-3 pt-4 border-t border-neutral-200">
                   <Button type="button" variant="secondary" onClick={handleCancel}>

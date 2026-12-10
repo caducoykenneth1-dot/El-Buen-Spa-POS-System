@@ -1,22 +1,9 @@
-import { createContext, useContext, useEffect, ReactNode } from 'react';
+import { useEffect, ReactNode } from 'react';
 import { useWebSocket, NotificationEvent } from '../hooks/useWebSocket';
 import { useAuthStore } from '../stores/authStore';
 import { toast } from 'sonner';
-
-interface WebSocketContextValue {
-  isConnected: boolean;
-  connectionError: Error | null;
-}
-
-const WebSocketContext = createContext<WebSocketContextValue | null>(null);
-
-export function useWebSocketContext() {
-  const context = useContext(WebSocketContext);
-  if (!context) {
-    throw new Error('useWebSocketContext must be used within a WebSocketProvider');
-  }
-  return context;
-}
+import { WebSocketContext, type WebSocketContextValue } from './WebSocketContext';
+export { useWebSocketContext } from './WebSocketContext';
 
 interface WebSocketProviderProps {
   children: ReactNode;
@@ -25,7 +12,12 @@ interface WebSocketProviderProps {
 export function WebSocketProvider({ children }: WebSocketProviderProps) {
   const { isAuthenticated } = useAuthStore();
 
-  const { isConnected: wsConnected, connectionError: wsError, subscribe } = useWebSocket({
+  const {
+    isConnected: wsConnected,
+    connectionError: wsError,
+    subscribe,
+    emit,
+  } = useWebSocket({
     autoConnect: isAuthenticated,
     onDisconnect: (reason) => {
       if (reason !== 'io client disconnect') {
@@ -70,6 +62,8 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
   const value: WebSocketContextValue = {
     isConnected: wsConnected,
     connectionError: wsError,
+    subscribe,
+    emit,
   };
 
   return (

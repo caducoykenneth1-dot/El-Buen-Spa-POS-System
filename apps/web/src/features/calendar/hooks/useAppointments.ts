@@ -50,6 +50,8 @@ export const roomKeys = {
 // Fetch appointments for a date range
 export function useAppointments(params?: {
   date?: string;
+  startDate?: string;
+  endDate?: string;
   staffId?: string;
   roomId?: string;
   status?: string;
@@ -61,6 +63,8 @@ export function useAppointments(params?: {
     queryFn: async () => {
       const searchParams = new URLSearchParams();
       if (params?.date) searchParams.set('date', params.date);
+      if (params?.startDate) searchParams.set('startDate', params.startDate);
+      if (params?.endDate) searchParams.set('endDate', params.endDate);
       if (params?.staffId) searchParams.set('staffId', params.staffId);
       if (params?.roomId) searchParams.set('roomId', params.roomId);
       if (params?.status) searchParams.set('status', params.status);
@@ -96,7 +100,13 @@ export function useClients(search?: string) {
       searchParams.set('limit', '100');
 
       const response = await api.get<PaginatedResponse<Client>>(`/clients?${searchParams.toString()}`);
-      return response.data;
+      return {
+        ...response.data,
+        data: response.data.data.map((client) => ({
+          ...client,
+          name: `${client.firstName ?? ''} ${client.lastName ?? ''}`.trim(),
+        })),
+      };
     },
   });
 }

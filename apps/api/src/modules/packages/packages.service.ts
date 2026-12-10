@@ -63,6 +63,12 @@ export class PackagesService {
     const pkgDef = await this.findDefinitionById(data.packageDefId, branchId);
     if (!pkgDef.isActive) throw new BadRequestException('Package not available');
 
+    const existingPackage = await this.prisma.clientPackage.findFirst({
+      where: { clientId: data.clientId, packageDefId: data.packageDefId, status: { in: ['ACTIVE', 'FROZEN'] } },
+      select: { id: true },
+    });
+    if (existingPackage) throw new ConflictException('Client already has this package');
+
     if (pkgDef.maxPerClient) {
       const existing = await this.prisma.clientPackage.count({
         where: { clientId: data.clientId, packageDefId: data.packageDefId, status: { in: ['ACTIVE', 'FROZEN'] } },

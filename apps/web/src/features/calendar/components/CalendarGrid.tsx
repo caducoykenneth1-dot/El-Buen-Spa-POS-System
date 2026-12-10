@@ -1,17 +1,19 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { format, isSameDay, addMinutes } from 'date-fns';
-import { ChevronLeft, ChevronRight, LayoutGrid, Calendar as CalendarIcon, Clock } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, LayoutGrid, Search, X, Calendar as CalendarIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { AppointmentCard } from './AppointmentCard';
 import type { Appointment, TimeSlot, CalendarViewState } from '../types';
 import { APPOINTMENT_STATUS_CONFIG } from '../types';
+import type { AppointmentStatus } from '../status-machine';
 
 interface CalendarGridProps {
   appointments: Appointment[];
   viewState: CalendarViewState;
   onViewChange: (view: 'week' | 'day') => void;
+  onDateChange: (date: Date) => void;
   onGoToToday: () => void;
   onGoToPrevious: () => void;
   onGoToNext: () => void;
@@ -35,14 +37,15 @@ interface CalendarGridProps {
 
 const TIME_SLOT_HEIGHT = 48; // 30 minutes = 48px
 const HOUR_HEIGHT = TIME_SLOT_HEIGHT * 2;
-const START_HOUR = 8;
-const END_HOUR = 22;
+const START_HOUR = 9;
+const END_HOUR = 21;
 const SLOT_DURATION = 30; // minutes
 
 export function CalendarGrid({
   appointments,
   viewState,
   onViewChange,
+  onDateChange,
   onGoToToday,
   onGoToPrevious,
   onGoToNext,
@@ -64,19 +67,34 @@ export function CalendarGrid({
   formatDayHeader,
 }: CalendarGridProps) {
   const [dragOverSlot, setDragOverSlot] = useState<TimeSlot | null>(null);
+  const [searchText, setSearchText] = useState('');
+  const [statusFilter, setStatusFilter] = useState<AppointmentStatus | ''>('');
   const gridRef = useRef<HTMLDivElement>(null);
   const timeColumnRef = useRef<HTMLDivElement>(null);
 
-  // Filter appointments based on selected staff/room
+  // Filter appointments by schedule assignment and the quick search controls.
   const filteredAppointments = useMemo(() => {
     return appointments.filter((apt) => {
-      const aptStaffId = apt.staff[0]?.staffId;
       const aptRoomId = apt.roomId;
-      if (selectedStaffId && aptStaffId !== selectedStaffId) return false;
+      if (selectedStaffId && !apt.staff.some((assignment) => assignment.staffId === selectedStaffId)) return false;
       if (selectedRoomId && aptRoomId !== selectedRoomId) return false;
+      if (statusFilter && apt.status !== statusFilter) return false;
+
+      const query = searchText.trim().toLocaleLowerCase();
+      if (query) {
+        const searchableText = [
+          apt.code,
+          apt.client?.name,
+          apt.room?.name,
+          ...apt.services.map((service) => service.service?.name),
+          ...apt.staff.map((assignment) => assignment.staff?.name),
+        ].filter(Boolean).join(' ').toLocaleLowerCase();
+        if (!searchableText.includes(query)) return false;
+      }
+
       return true;
     });
-  }, [appointments, selectedStaffId, selectedRoomId]);
+  }, [appointments, selectedStaffId, selectedRoomId, searchText, statusFilter]);
 
   // Get visible days
   const visibleDays = useMemo(() => {
@@ -99,13 +117,23 @@ export function CalendarGrid({
     filteredAppointments.forEach((apt) => {
       const aptDate = new Date(apt.startTime);
       const dayKey = format(aptDate, 'yyyy-MM-dd');
-      const columnKey = selectedStaffId ? `staff-${selectedStaffId}` : selectedRoomId ? `room-${selectedRoomId}` : `staff-${apt.staff[0]?.staffId || 'none'}`;
-      const key = `${dayKey}-${columnKey}`;
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(apt);
+      const columnKeys = selectedStaffId
+        ? [`staff-${selectedStaffId}`]
+        : selectedRoomId
+          ? [`room-${selectedRoomId}`]
+          : viewState.view === 'week'
+            ? apt.staff.length > 0
+              ? apt.staff.map((assignment) => `staff-${assignment.staffId}`)
+              : ['staff-none']
+            : [apt.roomId ? `room-${apt.roomId}` : 'room-none'];
+      columnKeys.forEach((columnKey) => {
+        const key = `${dayKey}-${columnKey}`;
+        if (!map.has(key)) map.set(key, []);
+        map.get(key)!.push(apt);
+      });
     });
     return map;
-  }, [filteredAppointments, selectedStaffId, selectedRoomId]);
+  }, [filteredAppointments, selectedStaffId, selectedRoomId, viewState.view]);
 
   // Calculate columns to display
   const columns = useMemo(() => {
@@ -115,26 +143,28 @@ export function CalendarGrid({
     if (selectedRoomId) {
       return [{ id: `room-${selectedRoomId}`, type: 'room' as const, name: roomList.find(r => r.id === selectedRoomId)?.name || 'Room' }];
     }
-    // Show all staff as columns in week view, rooms in day view
     if (viewState.view === 'week') {
-      return staffList.map(s => ({ id: `staff-${s.id}`, type: 'staff' as const, name: s.name }));
+      const staffColumns = staffList.map(s => ({ id: `staff-${s.id}`, type: 'staff' as const, name: s.name }));
+      return filteredAppointments.some((appointment) => appointment.staff.length === 0)
+        ? [...staffColumns, { id: 'staff-none', type: 'staff' as const, name: 'Unassigned' }]
+        : staffColumns;
     }
-    return roomList.map(r => ({ id: `room-${r.id}`, type: 'room' as const, name: r.name }));
-  }, [viewState.view, selectedStaffId, selectedRoomId, staffList, roomList]);
+    const roomColumns = roomList.map(r => ({ id: `room-${r.id}`, type: 'room' as const, name: r.name }));
+    return filteredAppointments.some((appointment) => !appointment.roomId)
+      ? [...roomColumns, { id: 'room-none', type: 'room' as const, name: 'Unassigned' }]
+      : roomColumns;
+  }, [viewState.view, selectedStaffId, selectedRoomId, staffList, roomList, filteredAppointments]);
 
   // Generate time slots
-  const timeSlots = useMemo(() => {
-    const slots: Date[] = [];
-    const baseDate = new Date();
-    baseDate.setHours(0, 0, 0, 0);
-    for (let hour = START_HOUR; hour < END_HOUR; hour++) {
-      for (let minute = 0; minute < 60; minute += SLOT_DURATION) {
-        const slot = new Date(baseDate);
-        slot.setHours(hour, minute, 0, 0);
-        slots.push(slot);
-      }
-    }
-    return slots;
+  const timeSlots = useMemo(
+    () => Array.from({ length: ((END_HOUR - START_HOUR) * 60) / SLOT_DURATION }, (_, index) => index),
+    [],
+  );
+
+  const getSlotStart = useCallback((day: Date, slotIndex: number) => {
+    const slot = new Date(day);
+    slot.setHours(START_HOUR + Math.floor(slotIndex / 2), (slotIndex % 2) * SLOT_DURATION, 0, 0);
+    return slot;
   }, []);
 
   // Calculate appointment position and height
@@ -189,12 +219,17 @@ export function CalendarGrid({
     e.dataTransfer.dropEffect = 'move';
   }, []);
 
-  const handleDragEnter = useCallback((e: React.DragEvent, _day: Date, column: { id: string; type: string }, slotIndex: number) => {
+  const handleDragEnter = useCallback((e: React.DragEvent, day: Date, column: { id: string; type: string }, slotIndex: number) => {
     e.preventDefault();
-    const slotStart = timeSlots[slotIndex];
+    const slotStart = getSlotStart(day, slotIndex);
     const slotEnd = addMinutes(slotStart, SLOT_DURATION);
-    setDragOverSlot({ start: slotStart, end: slotEnd, staffId: column.type === 'staff' ? column.id.replace('staff-', '') : undefined, roomId: column.type === 'room' ? column.id.replace('room-', '') : undefined });
-  }, [timeSlots]);
+    setDragOverSlot({
+      start: slotStart,
+      end: slotEnd,
+      staffId: column.type === 'staff' ? (column.id === 'staff-none' ? null : column.id.replace('staff-', '')) : undefined,
+      roomId: column.type === 'room' ? (column.id === 'room-none' ? null : column.id.replace('room-', '')) : undefined,
+    });
+  }, [getSlotStart]);
 
   const handleDragLeave = useCallback(() => {
     setDragOverSlot(null);
@@ -205,13 +240,13 @@ export function CalendarGrid({
     <div ref={timeColumnRef} className="w-24 flex-shrink-0 border-r border-neutral-200 bg-neutral-50">
       <div className="h-12 border-b border-neutral-200" /> {/* Day header spacer */}
       {columns.length > 1 && <div className="h-8 border-b border-neutral-200" />} {/* Column header spacer */}
-      {timeSlots.map((slot, index) => (
+      {timeSlots.map((slotIndex, index) => (
         <div
           key={index}
           className="h-[48px] border-b border-neutral-100 px-2 py-1 text-xs text-neutral-500 flex items-end"
           style={{ height: `${TIME_SLOT_HEIGHT}px` }}
         >
-          {index % 2 === 0 && formatTimeSlot(slot)}
+          {index % 2 === 0 && formatTimeSlot(getSlotStart(viewState.selectedDate, slotIndex))}
         </div>
       ))}
     </div>
@@ -275,7 +310,7 @@ export function CalendarGrid({
                   ))}
 
                   {/* Drop zones for each slot in this column */}
-                  {timeSlots.map((slot, slotIndex) => (
+                  {timeSlots.map((slotIndex) => (
                     <div
                       key={`drop-${slotIndex}`}
                       className="absolute w-full"
@@ -288,10 +323,10 @@ export function CalendarGrid({
                       onDragEnter={(e) => handleDragEnter(e, day, column, slotIndex)}
                       onDragLeave={handleDragLeave}
                       onClick={() => onTimeSlotClick({
-                        start: slot,
-                        end: addMinutes(slot, SLOT_DURATION),
-                        staffId: column.type === 'staff' ? column.id.replace('staff-', '') : selectedStaffId,
-                        roomId: column.type === 'room' ? column.id.replace('room-', '') : selectedRoomId,
+                        start: getSlotStart(day, slotIndex),
+                        end: addMinutes(getSlotStart(day, slotIndex), SLOT_DURATION),
+                        staffId: column.type === 'staff' ? (column.id === 'staff-none' ? null : column.id.replace('staff-', '')) : selectedStaffId,
+                        roomId: column.type === 'room' ? (column.id === 'room-none' ? null : column.id.replace('room-', '')) : selectedRoomId,
                       })}
                     />
                   ))}
@@ -341,62 +376,72 @@ export function CalendarGrid({
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
-      <div className="mb-4 flex flex-col gap-3 border border-neutral-200 bg-white p-3 shadow-sm sm:p-4 md:flex-row md:items-center md:justify-between rounded-xl">
-        <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-          <Button variant="ghost" size="sm" onClick={onGoToPrevious} aria-label="Previous">
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onGoToToday} className="hidden sm:flex">
-            <Clock className="h-4 w-4 mr-1" />
-            Today
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onGoToNext} aria-label="Next">
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-
-          <div className="flex min-w-0 items-center gap-2 border-l border-neutral-200 pl-2 sm:pl-4">
-            {viewState.view === 'week' ? (
-              <span className="font-medium text-neutral-900">{formatWeekRange()}</span>
-            ) : (
-              <span className="font-medium text-neutral-900">{formatDayHeader()}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* View toggle */}
-          <div className="flex bg-neutral-100 rounded-lg p-1" role="radiogroup">
-            <Button
-              variant={viewState.view === 'week' ? 'primary' : 'ghost'}
-              size="sm"
-              onClick={() => onViewChange('week')}
-              className="rounded-md"
-              role="radio"
-              aria-checked={viewState.view === 'week'}
-            >
-              <LayoutGrid className="h-4 w-4 mr-1" />
-              Week
+      <div className="mb-4 space-y-3 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={onGoToPrevious} aria-label="Previous">
+              <ChevronLeft className="h-4 w-4" />
             </Button>
-            <Button
-              variant={viewState.view === 'day' ? 'primary' : 'ghost'}
-              size="sm"
-              onClick={() => onViewChange('day')}
-              className="rounded-md"
-              role="radio"
-              aria-checked={viewState.view === 'day'}
-            >
-              <CalendarIcon className="h-4 w-4 mr-1" />
-              Day
+            <Button variant="ghost" size="sm" onClick={onGoToToday}>
+              <Clock className="h-4 w-4" />
+              Today
             </Button>
+            <Button variant="ghost" size="sm" onClick={onGoToNext} aria-label="Next">
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+
+            <div className="min-w-0 border-l border-neutral-200 pl-3 sm:pl-4">
+              <p className="truncate font-medium text-neutral-900">
+                {viewState.view === 'week' ? formatWeekRange() : formatDayHeader()}
+              </p>
+            </div>
+
+            <label className="relative ml-auto flex h-11 flex-shrink-0 items-center gap-2 rounded-lg border border-neutral-300 px-2.5 text-sm text-neutral-600 focus-within:ring-2 focus-within:ring-primary-500 sm:ml-0">
+              <CalendarDays className="h-4 w-4" />
+              <span className="sr-only">Jump to date</span>
+              <input
+                type="date"
+                value={format(viewState.selectedDate, 'yyyy-MM-dd')}
+                onChange={(event) => {
+                  if (event.target.value) onDateChange(new Date(`${event.target.value}T00:00:00`));
+                }}
+                className="w-[8.5rem] bg-transparent text-neutral-700 outline-none"
+                aria-label="Jump to date"
+              />
+            </label>
           </div>
 
-          {/* Staff/Room filter */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg bg-neutral-100 p-1" role="radiogroup" aria-label="Calendar view">
+              <Button
+                variant={viewState.view === 'week' ? 'primary' : 'ghost'}
+                size="sm"
+                onClick={() => onViewChange('week')}
+                className="rounded-md"
+                role="radio"
+                aria-checked={viewState.view === 'week'}
+              >
+                <LayoutGrid className="h-4 w-4" />
+                Week
+              </Button>
+              <Button
+                variant={viewState.view === 'day' ? 'primary' : 'ghost'}
+                size="sm"
+                onClick={() => onViewChange('day')}
+                className="rounded-md"
+                role="radio"
+                aria-checked={viewState.view === 'day'}
+              >
+                <CalendarIcon className="h-4 w-4" />
+                Day
+              </Button>
+            </div>
+
             {staffList.length > 0 && (
               <select
                 value={selectedStaffId || ''}
                 onChange={(e) => onStaffChange(e.target.value || undefined)}
-                className="px-3 py-1.5 text-sm border border-neutral-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
                 aria-label="Filter by staff"
               >
                 <option value="">All Staff</option>
@@ -409,7 +454,7 @@ export function CalendarGrid({
               <select
                 value={selectedRoomId || ''}
                 onChange={(e) => onRoomChange(e.target.value || undefined)}
-                className="px-3 py-1.5 text-sm border border-neutral-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
                 aria-label="Filter by room"
               >
                 <option value="">All Rooms</option>
@@ -418,14 +463,49 @@ export function CalendarGrid({
                 ))}
               </select>
             )}
-          </div>
 
-          {/* Online status */}
-          {!isOnline && (
-            <Badge variant="warning" className="flex items-center gap-1">
-              Offline
-            </Badge>
-          )}
+            {!isOnline && (
+              <Badge variant="warning" className="flex items-center gap-1">
+                Offline
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-neutral-100 pt-3 sm:flex-row">
+          <label className="relative flex min-w-0 flex-1 items-center">
+            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-neutral-400" />
+            <span className="sr-only">Search appointments</span>
+            <input
+              type="search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder="Search client, service, staff, or code"
+              className="h-11 w-full rounded-lg border border-neutral-300 bg-white pl-9 pr-10 text-sm outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500"
+              aria-label="Search appointments"
+            />
+            {searchText && (
+              <button
+                type="button"
+                onClick={() => setSearchText('')}
+                className="absolute right-2 rounded-md p-1 text-neutral-500 hover:bg-neutral-100"
+                aria-label="Clear appointment search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </label>
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as AppointmentStatus | '')}
+            className="h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 sm:w-48"
+            aria-label="Filter by appointment status"
+          >
+            <option value="">All statuses</option>
+            {Object.entries(APPOINTMENT_STATUS_CONFIG).map(([status, config]) => (
+              <option key={status} value={status}>{config.label}</option>
+            ))}
+          </select>
         </div>
       </div>
 

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
-import { useCreateStaff, useUpdateStaff, useBranches } from '../hooks/useStaff';
+import { useCreateStaff, useUpdateStaff } from '../hooks/useStaff';
 import type { Staff, StaffFormData, StaffRole, StaffStatus } from '../types';
 
 interface StaffFormModalProps {
@@ -21,11 +21,9 @@ const ROLE_OPTIONS: { value: StaffRole; label: string }[] = [
 const STATUS_OPTIONS: { value: StaffStatus; label: string }[] = [
   { value: 'ACTIVE', label: 'Active' },
   { value: 'INACTIVE', label: 'Inactive' },
-  { value: 'ON_LEAVE', label: 'On Leave' },
 ];
 
 export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: StaffFormModalProps) {
-  const { data: branches = [], isLoading: branchesLoading } = useBranches();
   const isEditing = !!initialData;
 
   const [formData, setFormData] = useState<StaffFormData>({
@@ -36,10 +34,8 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
     role: 'THERAPIST',
     hireDate: new Date().toISOString().split('T')[0],
     status: 'ACTIVE',
-    branchId: branches[0]?.id || '',
     userId: '',
     rotationPosition: 0,
-    commissionOverride: undefined,
   });
 
   const [errors, setErrors] = useState<Partial<Record<keyof StaffFormData, string>>>({});
@@ -59,12 +55,10 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
           email: initialData.email || '',
           phone: initialData.phone || '',
           role: initialData.role,
-          hireDate: initialData.hireDate.split('T')[0],
+          hireDate: initialData.hireDate?.split('T')[0] || '',
           status: initialData.status,
-          branchId: initialData.branchId,
           userId: initialData.userId || '',
           rotationPosition: initialData.rotationPosition,
-          commissionOverride: initialData.commissionOverride,
         });
       } else {
         // Generate employee code for new staff
@@ -77,25 +71,19 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
           role: 'THERAPIST',
           hireDate: new Date().toISOString().split('T')[0],
           status: 'ACTIVE',
-          branchId: branches[0]?.id || '',
           userId: '',
           rotationPosition: 0,
-          commissionOverride: undefined,
         });
       }
       setErrors({});
     }
-  }, [isOpen, initialData, branches]);
+  }, [isOpen, initialData]);
 
   const validate = (): boolean => {
     const newErrors: Partial<Record<keyof StaffFormData, string>> = {};
 
     if (!formData.fullName.trim()) newErrors.fullName = 'Full name is required';
-    if (!formData.email.trim()) newErrors.email = 'Email is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email format';
-    if (!formData.phone.trim()) newErrors.phone = 'Phone is required';
-    if (!formData.branchId) newErrors.branchId = 'Branch is required';
-    if (!formData.hireDate) newErrors.hireDate = 'Hire date is required';
+    if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email format';
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -114,8 +102,6 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
       const submitData = { ...formData };
       // Remove empty strings for optional fields
       if (!submitData.userId) delete submitData.userId;
-      if (submitData.commissionOverride === undefined || submitData.commissionOverride === null) delete submitData.commissionOverride;
-
       if (isEditing) {
         await updateMutation.mutateAsync({ id: initialData!.id, data: submitData });
       } else {
@@ -162,7 +148,7 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
             placeholder="Juan Dela Cruz"
           />
           <Input
-            label="Email *"
+            label="Email"
             type="email"
             value={formData.email}
             onChange={(e) => handleChange('email', e.target.value)}
@@ -170,7 +156,7 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
             placeholder="juan@spa.com"
           />
           <Input
-            label="Phone *"
+            label="Phone"
             type="tel"
             value={formData.phone}
             onChange={(e) => handleChange('phone', e.target.value)}
@@ -191,30 +177,12 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
             </select>
           </div>
           <Input
-            label="Hire Date *"
+            label="Hire Date"
             type="date"
             value={formData.hireDate}
             onChange={(e) => handleChange('hireDate', e.target.value)}
             error={errors.hireDate}
           />
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1">Branch *</label>
-            <select
-              value={formData.branchId}
-              onChange={(e) => handleChange('branchId', e.target.value)}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-              disabled={branchesLoading}
-            >
-              {branchesLoading ? (
-                <option value="">Loading branches...</option>
-              ) : (
-                branches.map((branch: any) => (
-                  <option key={branch.id} value={branch.id}>{branch.name}</option>
-                ))
-              )}
-            </select>
-            {errors.branchId && <p className="mt-1 text-sm text-red-600">{errors.branchId}</p>}
-          </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3 pt-2">
@@ -240,20 +208,6 @@ export function StaffFormModal({ isOpen, onClose, onSubmit, initialData }: Staff
               className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
             <p className="text-xs text-neutral-500 mt-1">Lower number = higher priority in queue</p>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1">Commission Override (%)</label>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.1"
-              value={formData.commissionOverride ?? ''}
-              onChange={(e) => handleChange('commissionOverride', e.target.value ? parseFloat(e.target.value) / 100 : undefined)}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-              placeholder="e.g., 25 for 25%"
-            />
-            <p className="text-xs text-neutral-500 mt-1">Leave empty for global default</p>
           </div>
         </div>
 

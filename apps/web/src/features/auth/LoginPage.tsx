@@ -17,6 +17,18 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
+interface LoginResponse {
+  user: {
+    id: string;
+    email: string;
+    fullName: string;
+    branchId: string;
+    roles: string[];
+  };
+  accessToken: string;
+  refreshToken: string;
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const { setAuth, setLoading } = useAuthStore();
@@ -30,10 +42,13 @@ export function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const response = await api.post('/auth/login', data);
+      const response = await api.post<LoginResponse>('/auth/login', data);
       const { user, accessToken, refreshToken } = response.data;
       setAuth(user, accessToken, refreshToken);
-      navigate('/dashboard');
+      const isAdmin = user.roles.some((role) =>
+        ['owner', 'manager', 'admin'].includes(role.toLowerCase()),
+      );
+      navigate(isAdmin ? '/dashboard' : '/live-dashboard');
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid credentials');
     } finally {

@@ -271,8 +271,12 @@ export class AttendanceService {
 
     for (const { staffId, status } of data.attendance) {
       const existing = existingAttendanceByStaff.get(staffId);
-      const timeIn = existing?.timeIn ?? (status === 'PRESENT' || status === 'LATE' ? now : null);
-      assertValidAttendanceState(status, timeIn, existing?.timeOut);
+      const clearsClockTimes = status === 'ABSENT' || status === 'ON_LEAVE';
+      const timeIn = clearsClockTimes
+        ? null
+        : existing?.timeIn ?? (status === 'PRESENT' || status === 'LATE' ? now : null);
+      const timeOut = clearsClockTimes ? null : existing?.timeOut;
+      assertValidAttendanceState(status, timeIn, timeOut);
     }
 
     // Bulk upsert attendance records
@@ -288,8 +292,11 @@ export class AttendanceService {
             notes: status === 'ABSENT' ? 'Marked absent at shift open' : undefined,
           },
           update: {
-            timeIn: (status === 'PRESENT' || status === 'LATE') &&
-              !existingAttendanceByStaff.get(staffId)?.timeIn ? now : undefined,
+            timeIn: status === 'ABSENT' || status === 'ON_LEAVE'
+              ? null
+              : (status === 'PRESENT' || status === 'LATE') &&
+                !existingAttendanceByStaff.get(staffId)?.timeIn ? now : undefined,
+            timeOut: status === 'ABSENT' || status === 'ON_LEAVE' ? null : undefined,
             status,
             notes: status === 'ABSENT'
               ? 'Marked absent at shift open'

@@ -12,6 +12,7 @@ import { api } from '../../lib/api';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 interface DashboardStats {
   date: string;
@@ -49,9 +50,24 @@ export function DashboardPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-64 items-center justify-center gap-3 text-neutral-500" role="status">
-        <div className="animate-spin rounded-full h-6 w-6 border-4 border-primary-600 border-t-transparent" />
-        <span>Loading dashboard...</span>
+      <div className="space-y-6" role="status" aria-label="Loading dashboard">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-52" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 8 }, (_, index) => (
+            <div key={index} className="rounded-xl border border-neutral-200 bg-white p-5">
+              <Skeleton className="mb-5 h-4 w-28" />
+              <Skeleton className="h-8 w-36" />
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="h-64 rounded-xl" />
+          <Skeleton className="h-64 rounded-xl" />
+        </div>
+        <span className="sr-only">Loading dashboard...</span>
       </div>
     );
   }

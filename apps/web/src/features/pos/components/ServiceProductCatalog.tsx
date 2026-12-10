@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Search, Filter, Package, Scissors, Sparkles, ShoppingBag } from 'lucide-react';
+import { Search, Filter, Package, Scissors, Sparkles, ShoppingBag, RefreshCw } from 'lucide-react';
 import { useServices, useProducts } from '../hooks/usePOS';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -271,8 +271,19 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showVariants, setShowVariants] = useState<string | null>(null);
 
-  const { data: services, isLoading: servicesLoading } = useServices(undefined, true);
-  const { data: products, isLoading: productsLoading } = useProducts(undefined, true);
+  const {
+    data: services,
+    isLoading: servicesLoading,
+    isError: servicesError,
+    refetch: refetchServices,
+  } = useServices(undefined, true);
+  const {
+    data: products,
+    isLoading: productsLoading,
+    isError: productsError,
+    refetch: refetchProducts,
+  } = useProducts(undefined, true);
+  const hasCatalogError = servicesError || productsError;
 
   const servicesList: Service[] = services || [];
   const productsList: Product[] = products || [];
@@ -389,7 +400,26 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
 
       {/* Catalog Grid */}
       <div className="flex-1 overflow-y-auto p-4">
-        {filteredServices.length === 0 && filteredProducts.length === 0 ? (
+        {hasCatalogError && (
+          <div className="mb-4 flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between" role="alert">
+            <p>
+              Could not load {servicesError && productsError ? 'services or products' : servicesError ? 'services' : 'products'}.
+              Check the API connection and retry.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (servicesError) void refetchServices();
+                if (productsError) void refetchProducts();
+              }}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </Button>
+          </div>
+        )}
+        {filteredServices.length === 0 && filteredProducts.length === 0 && !hasCatalogError ? (
           <div className="text-center py-16 text-neutral-500">
             <Package className="mx-auto h-16 w-16 text-neutral-300 mb-4" />
             <p className="text-lg font-medium">No items found</p>

@@ -5,6 +5,12 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import {
+  CreateServiceDto,
+  CreateServiceVariantDto,
+  UpdateServiceDto,
+  UpdateServiceVariantDto,
+} from './services.dto';
 
 @ApiTags('services')
 @Controller('services')
@@ -21,9 +27,11 @@ export class ServicesController {
   async findAll(
     @Query('category') category?: string,
     @Query('active') active?: boolean,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
     @CurrentUser() user?: any,
   ) {
-    return this.servicesService.findAll(user.branchId, { category, active });
+    return this.servicesService.findAll(user.branchId, { category, active, page, limit });
   }
 
   @Get('categories')
@@ -42,7 +50,7 @@ export class ServicesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('manager')
   @ApiOperation({ summary: 'Create service' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
+  async create(@Body() data: CreateServiceDto, @CurrentUser() user: any) {
     return this.servicesService.create(user.branchId, data);
   }
 
@@ -50,7 +58,7 @@ export class ServicesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('manager')
   @ApiOperation({ summary: 'Update service' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async update(@Param('id') id: string, @Body() data: UpdateServiceDto, @CurrentUser() user: any) {
     return this.servicesService.update(id, user.branchId, data);
   }
 
@@ -66,7 +74,7 @@ export class ServicesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('manager')
   @ApiOperation({ summary: 'Add service variant' })
-  async addVariant(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async addVariant(@Param('id') id: string, @Body() data: CreateServiceVariantDto, @CurrentUser() user: any) {
     return this.servicesService.addVariant(id, user.branchId, data);
   }
 
@@ -74,7 +82,7 @@ export class ServicesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('manager')
   @ApiOperation({ summary: 'Update service variant' })
-  async updateVariant(@Param('variantId') variantId: string, @Body() data: any, @CurrentUser() user: any) {
+  async updateVariant(@Param('variantId') variantId: string, @Body() data: UpdateServiceVariantDto, @CurrentUser() user: any) {
     return this.servicesService.updateVariant(variantId, user.branchId, data);
   }
 

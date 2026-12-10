@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { UserCog, Clock, DollarSign, Loader2 } from 'lucide-react';
+import { UserCog, Clock, DollarSign } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../components/ui/Skeleton';
 import { useStaff, useTodayAttendance } from './hooks/useStaff';
 import { StaffList } from './components/StaffList';
 import { StaffFormModal } from './components/StaffFormModal';
@@ -43,8 +44,10 @@ export function StaffPage() {
 
   if (isLoading && !data) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary-600" />
+      <div className="space-y-6" role="status" aria-label="Loading staff">
+        <div className="space-y-2"><Skeleton className="h-8 w-56" /><Skeleton className="h-4 w-72 max-w-full" /></div>
+        <div className="grid gap-4 sm:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-6"><SkeletonRows rows={6} /></div>
       </div>
     );
   }

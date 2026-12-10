@@ -14,8 +14,11 @@ services:
       PORT: 3001
       FRONTEND_URL: http://localhost:5173
     volumes:
-      - ./apps/api:/app
-      - /app/node_modules
+      - ./apps/api/src:/app/src
+      - ./apps/api/prisma:/app/prisma
+      - ./apps/api/nest-cli.json:/app/nest-cli.json
+      - ./apps/api/package.json:/app/package.json
+      - ./apps/api/tsconfig.json:/app/tsconfig.json
     ports:
       - "3001:3001"
     depends_on:
@@ -33,8 +36,15 @@ services:
       VITE_WS_URL: ws://localhost:3001
       CHOKIDAR_USEPOLLING: "true"
     volumes:
-      - ./apps/web:/app
-      - /app/node_modules
+      - ./apps/web/src:/app/src
+      - ./apps/web/public:/app/public
+      - ./apps/web/index.html:/app/index.html
+      - ./apps/web/package.json:/app/package.json
+      - ./apps/web/postcss.config.js:/app/postcss.config.js
+      - ./apps/web/tailwind.config.ts:/app/tailwind.config.ts
+      - ./apps/web/tsconfig.json:/app/tsconfig.json
+      - ./apps/web/tsconfig.node.json:/app/tsconfig.node.json
+      - ./apps/web/vite.config.ts:/app/vite.config.ts
     ports:
       - "5173:5173"
     depends_on:
@@ -70,6 +80,8 @@ services:
         condition: service_healthy
 
   loki:
+    profiles:
+      - monitoring
     image: grafana/loki:3.7.0
     command: -config.file=/etc/loki/config.yaml
     volumes:
@@ -79,6 +91,8 @@ services:
       - "127.0.0.1:3100:3100"
 
   alloy:
+    profiles:
+      - monitoring
     image: grafana/alloy:v1.12.2
     command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
     volumes:
@@ -91,6 +105,8 @@ services:
       - loki
 
   grafana:
+    profiles:
+      - monitoring
     image: grafana/grafana:12.3.1
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -99,6 +115,8 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./infra/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/loki.yaml:ro
+      - ./infra/grafana-dashboards.yaml:/etc/grafana/provisioning/dashboards/spa-pos.yaml:ro
+      - ./infra/dashboards:/etc/grafana/dashboards:ro
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

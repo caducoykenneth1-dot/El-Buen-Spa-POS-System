@@ -133,7 +133,7 @@ export default defineConfig({
         navigateFallbackAllowlist: [/^\/$/],
       },
       devOptions: {
-        enabled: true,
+        enabled: false,
         type: 'module',
       },
     }),
@@ -146,6 +146,10 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    watch: {
+      usePolling: true,
+      interval: 1000,
+    },
     proxy: {
       '/api': {
         target: 'http://api:3001',

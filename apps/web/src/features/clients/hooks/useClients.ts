@@ -30,6 +30,21 @@ export const clientKeys = {
   packageDefinitions: () => ['packages', 'definitions'] as const,
 };
 
+function normalizeClient(client: Client & { dateOfBirth?: string }): Client {
+  return {
+    ...client,
+    birthDate: client.dateOfBirth ?? client.birthDate,
+  };
+}
+
+function toApiClientData(data: Partial<ClientFormData>) {
+  const { birthDate, ...fields } = data;
+  return {
+    ...fields,
+    ...(birthDate !== undefined ? { dateOfBirth: birthDate || null } : {}),
+  };
+}
+
 // Fetch paginated clients with search/filter
 export function useClients(params: ClientQueryParams = {}) {
   return useQuery({
@@ -43,8 +58,11 @@ export function useClients(params: ClientQueryParams = {}) {
       if (params.dateFrom) searchParams.set('dateFrom', params.dateFrom);
       if (params.dateTo) searchParams.set('dateTo', params.dateTo);
 
-      const response = await api.get<PaginatedResponse<Client>>(`/clients?${searchParams.toString()}`);
-      return response.data;
+      const response = await api.get<PaginatedResponse<Client & { dateOfBirth?: string }>>(`/clients?${searchParams.toString()}`);
+      return {
+        ...response.data,
+        data: response.data.data.map(normalizeClient),
+      };
     },
     placeholderData: (previousData) => previousData,
   });
@@ -55,8 +73,8 @@ export function useClient(id: string) {
   return useQuery({
     queryKey: clientKeys.detail(id),
     queryFn: async () => {
-      const response = await api.get<Client>(`/clients/${id}`);
-      return response.data;
+      const response = await api.get<Client & { dateOfBirth?: string }>(`/clients/${id}`);
+      return normalizeClient(response.data);
     },
     enabled: !!id,
   });
@@ -79,8 +97,8 @@ export function useClientAppointments(clientId: string) {
   return useQuery({
     queryKey: clientKeys.appointments(clientId),
     queryFn: async () => {
-      const response = await api.get<Appointment[]>(`/appointments?clientId=${clientId}&limit=50`);
-      return response.data;
+      const response = await api.get<PaginatedResponse<Appointment>>(`/appointments?clientId=${encodeURIComponent(clientId)}&limit=50`);
+      return response.data.data;
     },
     enabled: !!clientId,
   });
@@ -91,8 +109,8 @@ export function useClientOrders(clientId: string) {
   return useQuery({
     queryKey: clientKeys.orders(clientId),
     queryFn: async () => {
-      const response = await api.get<Order[]>(`/orders?clientId=${clientId}&limit=50`);
-      return response.data;
+      const response = await api.get<PaginatedResponse<Order>>(`/orders?clientId=${encodeURIComponent(clientId)}&limit=50`);
+      return response.data.data;
     },
     enabled: !!clientId,
   });
@@ -157,12 +175,13 @@ export function useCreateClient() {
 
   return useMutation({
     mutationFn: async (data: ClientFormData) => {
+      const payload = toApiClientData(data);
       return offlineMutation({
         entity: 'clients',
         operation: 'create',
         entityId: `temp-${Date.now()}`,
-        data,
-        apiCall: () => api.post('/clients', data),
+        data: payload,
+        apiCall: () => api.post('/clients', payload),
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
         },
@@ -180,12 +199,13 @@ export function useUpdateClient() {
 
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<ClientFormData> }) => {
+      const payload = toApiClientData(data);
       return offlineMutation({
         entity: 'clients',
         operation: 'update',
         entityId: id,
-        data,
-        apiCall: () => api.patch(`/clients/${id}`, data),
+        data: payload,
+        apiCall: () => api.patch(`/clients/${id}`, payload),
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
           queryClient.invalidateQueries({ queryKey: clientKeys.detail(id) });
@@ -206,10 +226,10 @@ export function useAddClientNote() {
   return useMutation({
     mutationFn: async ({ clientId, data }: { clientId: string; data: NoteFormData }) => {
       return offlineMutation({
-        entity: 'clients',
+        entity: 'clientNotes',
         operation: 'create',
         entityId: `note-${Date.now()}`,
-        data,
+        data: { ...data, clientId },
         apiCall: () => api.post(`/clients/${clientId}/notes`, data),
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: clientKeys.notes(clientId) });
@@ -231,10 +251,10 @@ export function useAddClientConsent() {
   return useMutation({
     mutationFn: async ({ clientId, data }: { clientId: string; data: ConsentFormData }) => {
       return offlineMutation({
-        entity: 'clients',
+        entity: 'clientConsents',
         operation: 'create',
         entityId: `consent-${Date.now()}`,
-        data,
+        data: { ...data, clientId },
         apiCall: () => api.post(`/clients/${clientId}/consents`, data),
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: clientKeys.consents(clientId) });

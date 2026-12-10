@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, User, DollarSign, Package, AlertCircle, Loader2 } from 'lucide-react';
+import { ArrowLeft, User, DollarSign, Package, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent } from '../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../components/ui/Skeleton';
 import { ClientProfileTab } from './components/ClientProfileTab';
 import { VisitHistoryTab } from './components/VisitHistoryTab';
 import { PackagesTab } from './components/PackagesTab';
@@ -23,6 +24,7 @@ export function ClientDetailPage() {
   const { data: consents = [] } = useClientConsents(id || '');
 
   const [activeTab, setActiveTab] = useState<'profile' | 'visits' | 'packages' | 'notes'>('profile');
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   const handleClientUpdate = () => {
     // The query invalidation will handle the refetch
@@ -35,8 +37,13 @@ export function ClientDetailPage() {
 
   if (clientLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary-600" />
+      <div className="space-y-6" role="status" aria-label="Loading client">
+        <Skeleton className="h-6 w-36" />
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <div className="mb-6 flex items-center gap-4"><Skeleton className="h-16 w-16 rounded-full" /><div className="space-y-2"><Skeleton className="h-6 w-48" /><Skeleton className="h-4 w-32" /></div></div>
+          <Skeleton className="mb-6 h-10 w-full" />
+          <SkeletonRows rows={5} />
+        </div>
       </div>
     );
   }
@@ -61,7 +68,7 @@ export function ClientDetailPage() {
   }
 
   const activePackages = packages.filter((p: any) => p.status === 'ACTIVE');
-  const totalSpent = orders.reduce((sum: number, o: any) => sum + o.paidTotal, 0);
+  const totalSpent = orders.reduce((sum: number, o: any) => sum + o.paidTotal, 0) / 100;
 
   const tabs = [
     { id: 'profile', label: 'Profile', icon: User, count: 0 },
@@ -83,7 +90,13 @@ export function ClientDetailPage() {
           <h1 className="text-2xl font-bold text-neutral-900">{client.firstName} {client.lastName}</h1>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setActiveTab('profile')}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setActiveTab('profile');
+              setIsEditingProfile(true);
+            }}
+          >
             Edit Profile
           </Button>
           <Button onClick={() => navigate(`/calendar?clientId=${client.id}`)}>
@@ -139,7 +152,10 @@ export function ClientDetailPage() {
             <Button
               key={tab.id}
               variant={activeTab === tab.id ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => {
+                setActiveTab(tab.id as any);
+                if (tab.id !== 'profile') setIsEditingProfile(false);
+              }}
               className="whitespace-nowrap rounded-tl-lg rounded-tr-lg"
             >
               <Icon className="h-4 w-4 mr-1" />
@@ -155,7 +171,13 @@ export function ClientDetailPage() {
       {/* Tab Content */}
       <div className="space-y-4">
         {activeTab === 'profile' && (
-          <ClientProfileTab client={client} onClientUpdate={handleClientUpdate} />
+          <ClientProfileTab
+            key={client.id}
+            client={client}
+            isEditing={isEditingProfile}
+            onEditingChange={setIsEditingProfile}
+            onClientUpdate={handleClientUpdate}
+          />
         )}
 
         {activeTab === 'visits' && (

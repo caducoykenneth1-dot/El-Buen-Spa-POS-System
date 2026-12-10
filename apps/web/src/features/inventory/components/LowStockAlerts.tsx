@@ -4,6 +4,7 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../../components/ui/Skeleton';
 import { StockMovementModal } from './StockMovementModal';
 import { useStockLevels, useCreateStockMovement, useProducts } from '../hooks/useInventory';
 import type { StockLevel } from '../types';
@@ -117,9 +118,9 @@ export function LowStockAlerts({ branchId }: LowStockAlertsProps) {
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-12 text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-2 text-neutral-500">Loading stock levels...</p>
+        <CardContent className="space-y-5 py-6" role="status" aria-label="Loading stock alerts">
+          <div className="grid gap-4 sm:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+          <SkeletonRows rows={6} />
         </CardContent>
       </Card>
     );

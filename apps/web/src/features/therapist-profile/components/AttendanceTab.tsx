@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Calendar, Clock, User, AlertCircle, CheckCircle, MinusCircle, Circle } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { Badge } from '../../../components/ui/Badge';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, isSameMonth, isToday, isSameDay, parseISO } from 'date-fns';
 import { useTherapistAttendance } from '../hooks/useTherapistProfile';
@@ -57,7 +58,7 @@ export function AttendanceTab({ staffId }: AttendanceTabProps) {
   const nextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
 
   if (isLoading) {
-    return <div className="flex items-center justify-center h-64">Loading attendance...</div>;
+    return <div className="space-y-5" role="status" aria-label="Loading attendance"><div className="grid grid-cols-2 gap-4 md:grid-cols-4">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div><Skeleton className="h-96 rounded-xl" /></div>;
   }
 
   return (

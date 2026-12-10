@@ -61,29 +61,54 @@ describe('AttendanceService.scanBadge', () => {
 describe('AttendanceService.checkIn', () => {
   const prisma = {
     staff: { findFirst: jest.fn(), findMany: jest.fn() },
-    attendance: { findUnique: jest.fn(), findMany: jest.fn() },
+    attendance: { findUnique: jest.fn(), findMany: jest.fn(), upsert: jest.fn() },
     $transaction: jest.fn(),
+  };
+  const websocket = {
+    emitTherapistCheckedIn: jest.fn(),
+    emitTherapistStatus: jest.fn(),
   };
   const service = new AttendanceService(
     prisma as unknown as PrismaService,
-    {} as unknown as WebsocketGateway,
+    websocket as unknown as WebsocketGateway,
   );
 
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('does not allow a clocked-in therapist to be marked absent', async () => {
+  it('allows a clocked-in therapist to be marked absent and clears their clock times', async () => {
+    const timeIn = new Date();
+    const timeOut = new Date(timeIn.getTime() + 60_000);
     prisma.staff.findMany.mockResolvedValue([
       { id: 'staff-1', employeeCode: 'EMP-001', fullName: 'Test Staff' },
     ]);
     prisma.attendance.findMany.mockResolvedValue([
-      { staffId: 'staff-1', timeIn: new Date(), timeOut: null },
+      { staffId: 'staff-1', timeIn, timeOut },
     ]);
+    prisma.attendance.upsert.mockResolvedValue({
+      staffId: 'staff-1',
+      status: AttendanceStatus.ABSENT,
+      timeIn: null,
+      timeOut: null,
+    });
+    prisma.$transaction.mockImplementation((operations) => Promise.all(operations));
 
-    await expect(service.checkIn('branch-1', 'user-1', {
+    await service.checkIn('branch-1', 'user-1', {
       attendance: [{ staffId: 'staff-1', status: AttendanceStatus.ABSENT }],
-    })).rejects.toThrow('Staff with clock times cannot be marked absent or on leave');
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    expect(prisma.attendance.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: expect.objectContaining({
+        status: AttendanceStatus.ABSENT,
+        timeIn: null,
+        timeOut: null,
+      }),
+    }));
+    expect(websocket.emitTherapistStatus).toHaveBeenCalledWith('branch-1', expect.objectContaining({
+      status: AttendanceStatus.ABSENT,
+      timeIn: null,
+      timeOut: null,
+    }));
   });
 });

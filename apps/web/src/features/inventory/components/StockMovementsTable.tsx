@@ -1,9 +1,10 @@
 import { useState, useMemo } from 'react';
-import { Search, Download, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { Search, Download, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { StockMovementModal } from './StockMovementModal';
 import { useStockMovements, useCreateStockMovement, useProducts, useBranches } from '../hooks/useInventory';
 import type { StockMovementFilters, StockMovementType } from '../types';
@@ -198,11 +199,8 @@ export function StockMovementsTable({ branchId }: StockMovementsTableProps) {
               <tbody className="divide-y divide-neutral-100">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center">
-                      <div className="flex items-center justify-center gap-2">
-                        <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-                        Loading movements...
-                      </div>
+                    <td colSpan={10} className="py-5" role="status" aria-label="Loading stock movements">
+                      <div className="space-y-4 px-4">{[0, 1, 2, 3, 4].map(i => <div key={i} className="flex gap-4"><Skeleton className="h-5 flex-1" /><Skeleton className="h-5 w-24" /><Skeleton className="h-5 w-32" /></div>)}</div>
                     </td>
                   </tr>
                 ) : sortedMovements.length === 0 ? (

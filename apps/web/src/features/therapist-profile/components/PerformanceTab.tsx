@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Users, DollarSign, Award, Clock } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { Button } from '../../../components/ui/Button';
 import { PerformanceBarChart } from '../../../components/charts/PerformanceBarChart';
 import { PeriodComparisonChart } from '../../../components/charts/PeriodComparisonChart';
@@ -20,7 +21,7 @@ export function PerformanceTab({ staffId }: PerformanceTabProps) {
   const { data: profile } = useTherapistProfile(staffId, { preset: period });
 
   if (!performance) {
-    return <div className="flex items-center justify-center h-64">Loading performance...</div>;
+    return <div className="space-y-5" role="status" aria-label="Loading performance"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div><div className="grid gap-5 lg:grid-cols-2"><Skeleton className="h-72 rounded-xl" /><Skeleton className="h-72 rounded-xl" /></div></div>;
   }
 
   const getChangeColor = (change: number) => {

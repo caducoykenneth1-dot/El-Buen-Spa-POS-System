@@ -392,15 +392,17 @@ export class SessionsService {
     });
 
     // Create order
+    const taxAmount = Math.round(service.basePrice * service.taxRate.toNumber());
+    const total = service.basePrice + taxAmount;
     const order = await this.prisma.order.create({
       data: {
         code: `ORD-${now.toISOString().split('T')[0].replace(/-/g, '')}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`,
         type: 'SERVICE',
         status: 'OPEN',
         subtotal: service.basePrice,
-        taxTotal: Math.round(service.basePrice * (service.taxRate.toNumber() / 100)),
-        total: service.basePrice + Math.round(service.basePrice * (service.taxRate.toNumber() / 100)),
-        balance: service.basePrice + Math.round(service.basePrice * (service.taxRate.toNumber() / 100)),
+        taxTotal: taxAmount,
+        total,
+        balance: total,
         branchId,
         clientId,
         appointmentId: appointment.id,
@@ -412,8 +414,8 @@ export class SessionsService {
             unitPrice: service.basePrice,
             discount: 0,
             taxRate: service.taxRate,
-            taxAmount: Math.round(service.basePrice * (service.taxRate.toNumber() / 100)),
-            lineTotal: service.basePrice + Math.round(service.basePrice * (service.taxRate.toNumber() / 100)),
+            taxAmount,
+            lineTotal: total,
             serviceId,
             sortOrder: 0,
           },

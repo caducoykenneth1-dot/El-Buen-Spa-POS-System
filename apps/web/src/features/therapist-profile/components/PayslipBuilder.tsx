@@ -4,6 +4,7 @@ import { useState, useMemo, useRef } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../../components/ui/Skeleton';
 import { Badge } from '../../../components/ui/Badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../../components/ui/Tabs';
 import { PayslipEditor } from '../../../components/payslip/PayslipEditor';
@@ -63,7 +64,7 @@ export function PayslipBuilder({ staffId, staffName, defaultPeriodStart, default
   };
 
   if (isLoading) {
-    return <div className="flex items-center justify-center h-64">Loading payslip...</div>;
+    return <div className="grid gap-6 lg:grid-cols-2" role="status" aria-label="Loading payslip"><Skeleton className="h-96 rounded-xl" /><div className="rounded-xl border border-neutral-200 bg-white p-6"><SkeletonRows rows={7} /></div></div>;
   }
 
   const previewData: PayslipData = {

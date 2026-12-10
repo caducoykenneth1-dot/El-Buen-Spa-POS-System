@@ -3,6 +3,7 @@ import { Package, Search } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../../components/ui/Skeleton';
 import type { ServiceConsumable } from '../types';
 import { formatCurrency } from '../types';
 import { api } from '../../../lib/api';
@@ -57,9 +58,9 @@ export function ConsumablesView() {
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-12 text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-2 text-neutral-500">Loading consumables...</p>
+        <CardContent className="space-y-5 py-6" role="status" aria-label="Loading consumables">
+          <Skeleton className="h-10 w-64" />
+          <SkeletonRows rows={5} />
         </CardContent>
       </Card>
     );

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowLeft, User, Calendar, DollarSign, Package, AlertCircle, Loader2, Settings, Download } from 'lucide-react';
+import { ArrowLeft, User, Calendar, DollarSign, Package, AlertCircle, Settings, Download } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent } from '../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../components/ui/Skeleton';
 import { StaffProfileTab } from './components/StaffProfileTab';
 import { AttendanceTab } from './components/AttendanceTab';
 import { CommissionsTab } from './components/CommissionsTab';
@@ -21,6 +22,7 @@ export function StaffDetailPage() {
   const { data: rotationQueue = [] } = useRotationQueue();
 
   const [activeTab, setActiveTab] = useState<'profile' | 'attendance' | 'commissions' | 'assignments'>('profile');
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   const handleStaffUpdate = () => {
     refetchStaff();
@@ -41,8 +43,13 @@ export function StaffDetailPage() {
 
   if (staffLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary-600" />
+      <div className="space-y-6" role="status" aria-label="Loading staff profile">
+        <Skeleton className="h-6 w-32" />
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <div className="mb-6 flex items-center gap-4"><Skeleton className="h-16 w-16 rounded-full" /><div className="space-y-2"><Skeleton className="h-6 w-48" /><Skeleton className="h-4 w-32" /></div></div>
+          <Skeleton className="mb-6 h-10 w-full" />
+          <SkeletonRows rows={5} />
+        </div>
       </div>
     );
   }
@@ -90,7 +97,13 @@ export function StaffDetailPage() {
           <h1 className="text-2xl font-bold text-neutral-900">{staff.fullName}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => setActiveTab('profile')}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setActiveTab('profile');
+              setIsEditingProfile(true);
+            }}
+          >
             <Settings className="h-4 w-4 mr-1" />
             Edit Profile
           </Button>
@@ -202,7 +215,10 @@ export function StaffDetailPage() {
             <Button
               key={tab.id}
               variant={activeTab === tab.id ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => {
+                setActiveTab(tab.id as any);
+                if (tab.id !== 'profile') setIsEditingProfile(false);
+              }}
               className="whitespace-nowrap rounded-tl-lg rounded-tr-lg"
             >
               <Icon className="h-4 w-4 mr-1" />
@@ -215,7 +231,12 @@ export function StaffDetailPage() {
       {/* Tab Content */}
       <div className="space-y-4">
         {activeTab === 'profile' && (
-          <StaffProfileTab staff={staff} onStaffUpdate={handleStaffUpdate} />
+          <StaffProfileTab
+            staff={staff}
+            isEditing={isEditingProfile}
+            onEditingChange={setIsEditingProfile}
+            onStaffUpdate={handleStaffUpdate}
+          />
         )}
 
         {activeTab === 'attendance' && (

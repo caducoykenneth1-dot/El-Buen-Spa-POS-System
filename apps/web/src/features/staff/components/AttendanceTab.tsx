@@ -1,10 +1,11 @@
 import { useState, useMemo } from 'react';
-import { Calendar, CheckCircle, XCircle, Clock, MinusCircle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, CheckCircle, XCircle, Clock, MinusCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
 import { useStaffAttendance, useTodayAttendance, useCheckInAttendance, useUpdateAttendance } from '../hooks/useStaff';
 import type { Attendance, AttendanceStatus } from '../types';
+import { SkeletonRows } from '../../../components/ui/Skeleton';
 
 interface AttendanceTabProps {
   staffId: string;
@@ -106,7 +107,7 @@ export function AttendanceTab({ staffId }: AttendanceTabProps) {
 
   const attendanceMap = useMemo(() => {
     const map = new Map<string, Attendance>();
-    attendanceData?.data?.forEach(a => map.set(a.date, a));
+    attendanceData?.forEach(a => map.set(a.date, a));
     return map;
   }, [attendanceData]);
 
@@ -119,7 +120,7 @@ export function AttendanceTab({ staffId }: AttendanceTabProps) {
       HALF_DAY: 0,
       ON_LEAVE: 0,
     };
-    attendanceData?.data?.forEach(a => {
+    attendanceData?.forEach(a => {
       if (a.date >= dateFrom && a.date <= dateTo) {
         counts[a.status]++;
       }
@@ -351,8 +352,8 @@ export function AttendanceTab({ staffId }: AttendanceTabProps) {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
+            <div className="py-4" role="status" aria-label="Loading attendance history">
+              <SkeletonRows rows={5} />
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -368,14 +369,14 @@ export function AttendanceTab({ staffId }: AttendanceTabProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {attendanceData?.data?.length === 0 ? (
+                  {attendanceData?.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-6 py-12 text-center text-neutral-500">
                         No attendance records for this period
                       </td>
                     </tr>
                   ) : (
-                    [...attendanceData!.data].sort((a, b) => b.date.localeCompare(a.date)).map((record) => (
+                    [...(attendanceData ?? [])].sort((a, b) => b.date.localeCompare(a.date)).map((record) => (
                       <tr key={record.id} className="hover:bg-neutral-50">
                         <td className="px-6 py-4 font-medium text-neutral-900">{formatDate(record.date)}</td>
                         <td className="px-6 py-4">

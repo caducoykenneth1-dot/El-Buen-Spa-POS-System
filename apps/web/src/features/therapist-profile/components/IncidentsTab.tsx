@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus, AlertTriangle, MessageSquare, Award, X, Edit2, Trash2 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../../components/ui/Skeleton';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
 import { Label } from '../../../components/ui/Label';
@@ -76,7 +77,7 @@ export function IncidentsTab({ staffId }: IncidentsTabProps) {
   };
 
   if (isLoading) {
-    return <div className="flex items-center justify-center h-64">Loading incidents...</div>;
+    return <div className="space-y-5" role="status" aria-label="Loading incidents"><div className="grid grid-cols-3 gap-4">{[0, 1, 2].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div><SkeletonRows rows={5} /></div>;
   }
 
   return (

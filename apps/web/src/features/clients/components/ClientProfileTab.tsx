@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { User, Mail, Phone, Calendar, MapPin, Save, Edit2, X, CheckCircle } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -17,48 +17,57 @@ const GENDER_ICONS: Record<Gender, typeof User> = {
 
 interface ClientProfileTabProps {
   client: Client;
+  isEditing: boolean;
+  onEditingChange: (isEditing: boolean) => void;
   onClientUpdate: (updatedClient: Client) => void;
 }
 
-export function ClientProfileTab({ client, onClientUpdate }: ClientProfileTabProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editData, setEditData] = useState<ClientFormData>({
-    firstName: client.firstName,
-    lastName: client.lastName,
-    email: client.email || '',
-    phone: client.phone || '',
-    birthDate: client.birthDate ? client.birthDate.split('T')[0] : '',
-    gender: client.gender || 'Prefer not to say',
-    address: client.address || '',
-    notes: client.notes || '',
-    marketingOptIn: client.marketingOptIn,
-    source: client.source || 'Walk-in',
-  });
+const getClientFormData = (client: Client): ClientFormData => ({
+  firstName: client.firstName,
+  lastName: client.lastName,
+  email: client.email || '',
+  phone: client.phone || '',
+  birthDate: client.birthDate ? client.birthDate.split('T')[0] : '',
+  gender: client.gender || 'Prefer not to say',
+  address: client.address || '',
+  notes: client.notes || '',
+  marketingOptIn: client.marketingOptIn,
+  source: client.source || 'Walk-in',
+});
+
+export function ClientProfileTab({ client, isEditing, onEditingChange, onClientUpdate }: ClientProfileTabProps) {
+  const [editData, setEditData] = useState<ClientFormData>(() => getClientFormData(client));
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
 
   const updateMutation = useUpdateClient();
 
+  useEffect(() => {
+    if (!isEditing) return;
+    setEditData(getClientFormData(clientRef.current));
+    setSaveError(null);
+  }, [isEditing]);
+
+  const handleEdit = () => {
+    onEditingChange(true);
+  };
+
   const handleSave = async () => {
-    await updateMutation.mutateAsync({ id: client.id, data: editData });
-    // The query invalidation will trigger a refetch
-    // For immediate UI update, we can optimistically update
-    onClientUpdate({ ...client, ...editData } as Client);
-    setIsEditing(false);
+    setSaveError(null);
+    try {
+      await updateMutation.mutateAsync({ id: client.id, data: editData });
+      onClientUpdate({ ...client, ...editData } as Client);
+      onEditingChange(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Failed to update client');
+    }
   };
 
   const handleCancel = () => {
-    setEditData({
-      firstName: client.firstName,
-      lastName: client.lastName,
-      email: client.email || '',
-      phone: client.phone || '',
-      birthDate: client.birthDate ? client.birthDate.split('T')[0] : '',
-      gender: client.gender || 'Prefer not to say',
-      address: client.address || '',
-      notes: client.notes || '',
-      marketingOptIn: client.marketingOptIn,
-      source: client.source || 'Walk-in',
-    });
-    setIsEditing(false);
+    setEditData(getClientFormData(client));
+    setSaveError(null);
+    onEditingChange(false);
   };
 
   const formatDate = (dateStr?: string) => {
@@ -95,7 +104,7 @@ export function ClientProfileTab({ client, onClientUpdate }: ClientProfileTabPro
             <div className="flex gap-2">
               <Button
                 variant={isEditing ? 'primary' : 'secondary'}
-                onClick={() => setIsEditing(!isEditing)}
+                onClick={() => isEditing ? handleCancel() : handleEdit()}
                 disabled={updateMutation.isPending}
               >
                 {isEditing ? (
@@ -133,6 +142,9 @@ export function ClientProfileTab({ client, onClientUpdate }: ClientProfileTabPro
         <CardContent>
           {isEditing ? (
             <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
+              {saveError && (
+                <p role="alert" className="text-sm text-red-600">{saveError}</p>
+              )}
               <div className="grid gap-4 md:grid-cols-2">
                 <Input
                   label="First Name *"

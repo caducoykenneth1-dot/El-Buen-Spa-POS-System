@@ -1,9 +1,10 @@
 import { useState, useMemo } from 'react';
-import { Receipt, Download, Plus, ChevronDown, ChevronUp, Search, Loader2, Trash2 } from 'lucide-react';
+import { Receipt, Download, Plus, ChevronDown, ChevronUp, Search, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent } from '../../components/ui/Card';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { ExpenseFormModal } from './components/ExpenseFormModal';
 import { useExpenses, useCreateExpense, useUpdateExpense, useDeleteExpense, exportExpensesToCSV, downloadCSV } from './hooks/useExpenses';
 import type { Expense, ExpenseFilters } from './types';
@@ -215,11 +216,8 @@ export function ExpenseLogPage() {
               <tbody className="divide-y divide-neutral-100">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center">
-                      <div className="flex items-center justify-center gap-2">
-                        <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-                        Loading expenses...
-                      </div>
+                    <td colSpan={8} className="py-5" role="status" aria-label="Loading expenses">
+                      <div className="space-y-4 px-4">{[0, 1, 2, 3, 4].map(i => <div key={i} className="flex gap-4"><Skeleton className="h-5 flex-1" /><Skeleton className="h-5 w-24" /><Skeleton className="h-5 w-32" /></div>)}</div>
                     </td>
                   </tr>
                 ) : sortedExpenses.length === 0 ? (

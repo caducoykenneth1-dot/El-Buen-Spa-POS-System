@@ -17,19 +17,25 @@ export class AppointmentsController {
   @Get()
   @ApiOperation({ summary: 'Get all appointments' })
   @ApiQuery({ name: 'date', required: false })
+  @ApiQuery({ name: 'startDate', required: false, description: 'Inclusive ISO date-time range start' })
+  @ApiQuery({ name: 'endDate', required: false, description: 'Exclusive ISO date-time range end' })
   @ApiQuery({ name: 'staffId', required: false })
   @ApiQuery({ name: 'roomId', required: false })
+  @ApiQuery({ name: 'clientId', required: false })
   @ApiQuery({ name: 'status', required: false })
   async findAll(
     @Query('date') date?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
     @Query('staffId') staffId?: string,
     @Query('roomId') roomId?: string,
+    @Query('clientId') clientId?: string,
     @Query('status') status?: string,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
     @CurrentUser() user?: any,
   ) {
-    return this.appointmentsService.findAll(user.branchId, { date, staffId, roomId, status, page, limit });
+    return this.appointmentsService.findAll(user.branchId, { date, startDate, endDate, staffId, roomId, clientId, status, page, limit });
   }
 
   @Get('availability')

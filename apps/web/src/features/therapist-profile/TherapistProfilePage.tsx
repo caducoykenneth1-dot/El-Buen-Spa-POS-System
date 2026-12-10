@@ -5,6 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, User, Calendar, AlertTriangle, ClipboardList, TrendingUp, Sparkles, DollarSign } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { Skeleton, SkeletonRows } from '../../components/ui/Skeleton';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/Tabs';
 import { AttendanceTab } from './components/AttendanceTab';
@@ -51,8 +52,14 @@ export function TherapistProfilePage() {
 
   if (isLoading) {
     return (
-      <div className="h-[calc(100dvh-4rem)] flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-600 border-t-transparent"></div>
+      <div className="space-y-6" role="status" aria-label="Loading therapist profile">
+        <Skeleton className="h-8 w-56" />
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <div className="mb-6 flex items-center gap-4"><Skeleton className="h-16 w-16 rounded-full" /><div className="space-y-2"><Skeleton className="h-6 w-48" /><Skeleton className="h-4 w-32" /></div></div>
+          <Skeleton className="mb-6 h-10 w-full" />
+          <div className="mb-6 grid gap-4 md:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+          <SkeletonRows rows={4} />
+        </div>
       </div>
     );
   }

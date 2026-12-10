@@ -1,10 +1,11 @@
 import { useState, useMemo } from 'react';
-import { Calendar, Clock, DollarSign, ArrowRight, Loader2, Package, Scissors } from 'lucide-react';
+import { Calendar, Clock, DollarSign, ArrowRight, Package, Scissors } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
 import { useDailyAssignments } from '../hooks/useStaff';
+import { SkeletonRows } from '../../../components/ui/Skeleton';
 
 interface AssignmentsTabProps {
   staffId: string;
@@ -145,8 +146,8 @@ export function AssignmentsTab({ staffId }: AssignmentsTabProps) {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
+            <div className="py-4" role="status" aria-label="Loading appointments">
+              <SkeletonRows rows={4} />
             </div>
           ) : assignments.length === 0 ? (
             <div className="text-center py-12">

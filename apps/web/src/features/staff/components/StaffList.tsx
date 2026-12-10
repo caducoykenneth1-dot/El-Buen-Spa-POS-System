@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui
 import { useStaff, useTodayAttendance, useDeleteStaff } from '../hooks/useStaff';
 import type { Staff, StaffRole, StaffStatus, Attendance } from '../types';
 import { StaffFormModal } from './StaffFormModal';
+import { SkeletonRows } from '../../../components/ui/Skeleton';
 
 interface StaffListProps {
   onStaffClick?: (staff: Staff) => void;
@@ -91,9 +92,9 @@ export function StaffList({ onStaffClick, onAddStaff }: StaffListProps) {
   if (isLoading && !data) {
     return (
       <Card>
-        <CardContent className="py-12 text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary-600 mx-auto mb-2" />
-          <p className="text-neutral-500">Loading staff...</p>
+        <CardContent className="space-y-5 py-6">
+          <div className="h-10 animate-pulse rounded-md bg-neutral-200/80" />
+          <SkeletonRows rows={6} />
         </CardContent>
       </Card>
     );

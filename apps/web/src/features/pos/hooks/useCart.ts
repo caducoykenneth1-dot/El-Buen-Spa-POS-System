@@ -85,7 +85,7 @@ export interface CartTotals {
   subtotal: number;
   discountTotal: number;
   taxTotal: number;
-  total: number;
+  total: number; // Excludes tipAmount, which is tracked separately.
   itemCount: number;
 }
 
@@ -207,6 +207,7 @@ export const useCartStore = create<CartState>()(
         const variant = variantId ? product.variants?.find(v => v.id === variantId) : undefined;
         const price = variant?.price ?? product.basePrice;
         const stock = variant?.stockQuantity ?? product.stockQuantity;
+        if (stock !== undefined && stock <= 0) return;
 
         set((state) => {
           // Check if same product + variant already exists
@@ -339,6 +340,15 @@ export const useCartStore = create<CartState>()(
           return;
         }
 
+        const currentItem = get().items.find(item => item.id === cartItemId);
+        if (
+          (currentItem?.type === 'PRODUCT' && currentItem.stockQuantity !== undefined && currentItem.stockQuantity <= 0) ||
+          (currentItem?.type === 'PACKAGE_SESSION' && currentItem.sessionsRemaining !== undefined && currentItem.sessionsRemaining <= 0)
+        ) {
+          get().removeItem(cartItemId);
+          return;
+        }
+
         set((state) => ({
           items: state.items.map(item => {
             if (item.id !== cartItemId) return item;
@@ -429,7 +439,15 @@ export const useCartStore = create<CartState>()(
       // Set client
       setClient: (client: { id: string; name: string; phone?: string } | null) => {
         if (client) {
-          set({ clientId: client.id, clientName: client.name, clientPhone: client.phone });
+          set((state) => ({
+            clientId: client.id,
+            clientName: client.name,
+            clientPhone: client.phone,
+            // Package sessions belong to one client and must not carry over when changing clients.
+            ...(state.clientId && state.clientId !== client.id
+              ? { items: state.items.filter(item => item.type !== 'PACKAGE_SESSION') }
+              : {}),
+          }));
         } else {
           set({ clientId: undefined, clientName: undefined, clientPhone: undefined });
         }
@@ -518,8 +536,7 @@ export const useCartStore = create<CartState>()(
           taxTotal += tax;
         });
 
-        const tipAmount = get().tipAmount;
-        const total = subtotal - discountTotal + taxTotal + tipAmount;
+        const total = subtotal - discountTotal + taxTotal;
 
         return {
           subtotal,

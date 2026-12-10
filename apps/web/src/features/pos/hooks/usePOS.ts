@@ -127,7 +127,6 @@ export interface Client {
   marketingOptIn: boolean;
   source?: string;
   branchId: string;
-  isActive: boolean;
   createdAt: string;
   updatedAt: string;
   packages?: ClientPackage[];
@@ -453,8 +452,8 @@ export function useClientPackages(clientId: string) {
   return useQuery({
     queryKey: posKeys.clientPackages(clientId),
     queryFn: async () => {
-      const response = await api.get<ClientPackage[]>(`/clients/${clientId}/packages?status=ACTIVE`);
-      return response.data;
+      const response = await api.get<ClientPackage[]>(`/packages/clients/${clientId}`);
+      return response.data.filter((clientPackage) => clientPackage.status === 'ACTIVE');
     },
     enabled: !!clientId,
   });

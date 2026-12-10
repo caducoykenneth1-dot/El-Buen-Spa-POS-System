@@ -17,25 +17,36 @@ export class AppointmentsService {
 
   async findAll(branchId: string, query: {
     date?: string;
+    startDate?: string;
+    endDate?: string;
     staffId?: string;
     roomId?: string;
+    clientId?: string;
     status?: string;
     page?: number;
     limit?: number;
   }) {
-    const { date, staffId, roomId, status, page, limit } = query;
+    const { date, startDate, endDate, staffId, roomId, clientId, status, page, limit } = query;
     const pagination = normalizePagination(page, limit, 50);
     const where: any = { branchId };
 
-    if (date) {
+    if (startDate || endDate) {
+      const rangeStart = startDate ? new Date(startDate) : null;
+      const rangeEnd = endDate ? new Date(endDate) : null;
+      if (!rangeStart || !rangeEnd || Number.isNaN(rangeStart.getTime()) || Number.isNaN(rangeEnd.getTime()) || rangeEnd <= rangeStart) {
+        throw new BadRequestException('A valid startDate and endDate range is required');
+      }
+      where.startTime = { gte: rangeStart, lt: rangeEnd };
+    } else if (date) {
       const start = new Date(date);
       start.setHours(0, 0, 0, 0);
-      const end = new Date(date);
-      end.setHours(23, 59, 59, 999);
-      where.startTime = { gte: start, lte: end };
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      where.startTime = { gte: start, lt: end };
     }
     if (staffId) where.staff = { some: { staffId } };
     if (roomId) where.roomId = roomId;
+    if (clientId) where.clientId = clientId;
     if (status) where.status = status;
 
     const [data, total] = await Promise.all([
@@ -90,6 +101,14 @@ export class AppointmentsService {
     source?: string;
     isWalkIn?: boolean;
   }) {
+    const startTime = new Date(data.startTime);
+    if (Number.isNaN(startTime.getTime())) {
+      throw new BadRequestException('Invalid appointment start time');
+    }
+    if (startTime <= new Date()) {
+      throw new BadRequestException('Appointments cannot be scheduled in the past');
+    }
+
     const client = await this.prisma.client.findFirst({ where: { id: data.clientId, branchId } });
     if (!client) throw new NotFoundException('Client not found');
 
@@ -106,31 +125,43 @@ export class AppointmentsService {
     for (let i = 0; i < data.serviceIds.length; i++) {
       const service = services.find(s => s.id === data.serviceIds[i]);
       if (!service) throw new BadRequestException('Invalid service');
-      const variantId = data.variantIds?.[i];
+      const requestedVariantId = data.variantIds?.[i];
+      let variantId: string | undefined;
       let duration = service.durationMin;
       let price = service.basePrice;
 
-      if (variantId) {
-        const variant = service.variants.find(v => v.id === variantId);
-        if (variant) {
-          duration = variant.durationMin;
-          price = variant.price;
-        }
+      if (requestedVariantId) {
+        const variant = service.variants.find(v => v.id === requestedVariantId);
+        if (!variant) throw new BadRequestException('Invalid service variant');
+        variantId = variant.id;
+        duration = variant.durationMin;
+        price = variant.price;
       }
 
       totalDuration += duration;
       totalPrice += price;
       appointmentServices.push({
         serviceId: service.id,
-        variantId,
+        ...(variantId ? { variantId } : {}),
         durationMin: duration,
         price,
         sequence: i,
       });
     }
 
-    const startTime = new Date(data.startTime);
     const endTime = new Date(startTime.getTime() + totalDuration * 60000);
+
+    const clientConflict = await this.prisma.appointment.findFirst({
+      where: {
+        branchId,
+        clientId: data.clientId,
+        startTime: { lt: endTime },
+        endTime: { gt: startTime },
+        status: { in: ['BOOKED', 'CONFIRMED', 'ARRIVED', 'IN_SERVICE'] },
+      },
+      select: { id: true },
+    });
+    if (clientConflict) throw new ConflictException('Client already has an appointment during this time');
 
     const available = await this.availability.checkAvailability(
       branchId, startTime, endTime, data.staffIds?.[0], data.roomId
@@ -194,7 +225,7 @@ export class AppointmentsService {
       throw new BadRequestException('Only booked or confirmed appointments can be edited');
     }
 
-    const startTime = data.startTime ? new Date(data.startTime) : appointment.startTime;
+    const startTime = data.startTime !== undefined ? new Date(data.startTime) : appointment.startTime;
     const endTime = data.endTime
       ? new Date(data.endTime)
       : data.startTime
@@ -202,6 +233,25 @@ export class AppointmentsService {
         : appointment.endTime;
     if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime()) || endTime <= startTime) {
       throw new BadRequestException('Appointment end time must be after its start time');
+    }
+    const clientConflict = await this.prisma.appointment.findFirst({
+      where: {
+        branchId,
+        clientId: appointment.clientId,
+        id: { not: id },
+        startTime: { lt: endTime },
+        endTime: { gt: startTime },
+        status: { in: ['BOOKED', 'CONFIRMED', 'ARRIVED', 'IN_SERVICE'] },
+      },
+      select: { id: true },
+    });
+    if (clientConflict) throw new ConflictException('Client already has an appointment during this time');
+    if (
+      data.startTime !== undefined
+      && startTime.getTime() !== appointment.startTime.getTime()
+      && startTime <= new Date()
+    ) {
+      throw new BadRequestException('Appointments cannot be scheduled in the past');
     }
 
     const staffIds = data.staffIds ?? (data.staffId ? [data.staffId] : undefined);

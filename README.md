@@ -108,12 +108,20 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The API container waits for MySQL and starts the API without changing the database. For a new development database, sync the schema and seed initial data once:
+Compose waits for MySQL's health check before starting the API. The API also retries transient database connection errors with an increasing delay, so it can start once MySQL becomes reachable without a manual restart. This does not change the database. For a new development database, sync the schema and seed initial data once:
 
 ```powershell
 docker compose exec api npm run db:push
 docker compose exec api npm run prisma:seed
 ```
+
+Development source and configuration files are bind-mounted individually so Docker does not copy the large Linux `node_modules` trees into anonymous volumes during container creation. Rebuild the affected image after changing its dependencies or Dockerfile:
+
+```powershell
+docker compose up --build -d api web
+```
+
+The Vite development server does not register a service worker, avoiding stale offline fallbacks on `localhost`. Production builds retain the PWA service worker.
 
 Follow API startup output with:
 
@@ -134,13 +142,36 @@ docker compose logs -f api
 | Alloy diagnostics | <http://localhost:12345> |
 | MySQL | `localhost:3307` |
 
-Grafana opens directly in the local development stack and has Loki configured as its default data source. Open **Explore** and query `{container=~".*api.*"}` to view API container logs. Alloy collects stdout and stderr from Docker containers and sends them to Loki; log data is retained for seven days. These observability endpoints bind to localhost and are intended for development use.
+When the optional monitoring stack is running, Grafana has Loki configured as its default data source. Open **Dashboards → Spa POS → Spa POS API Logs** to see API container logs; its Loki query is provisioned with the dashboard, so you do not need to re-enter it. Alloy collects stdout and stderr from Docker containers and sends them to Loki; log data is retained for seven days. These observability endpoints bind to localhost and are intended for development use.
 
-The development database defaults are database `spa_pos`, user `spa_user`, and password `dev_password`. The seed script creates a development admin account:
+Grafana, Loki, and Alloy are optional and do not start with the regular POS services. Start the POS without monitoring using:
+
+```powershell
+docker compose up -d
+```
+
+Start the monitoring stack separately when needed; Grafana starts Loki as a dependency:
+
+```powershell
+docker compose --profile monitoring up -d grafana alloy
+```
+
+Stop monitoring without stopping the POS or deleting its saved data:
+
+```powershell
+docker compose stop grafana alloy loki
+```
+
+The development database defaults are database `spa_pos`, user `spa_user`, and password `dev_password`. The seed script creates these development accounts:
 
 ```text
+Owner/admin:
 Email:    admin@spa.com
 Password: password123
+
+Receptionist:
+Email:    receptionist@spa.com
+Password: receptionist123
 ```
 
 These are development-only credentials. Do not use them in a deployed environment.

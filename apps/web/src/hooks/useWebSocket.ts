@@ -1,9 +1,28 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import io, { type Socket } from 'socket.io-client';
 import { useAuthStore } from '../stores/authStore';
+import { useWebSocketContext } from '../components/WebSocketContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const WS_URL = `${API_URL}/ws`;
+const subscriptionMap: Record<string, string> = {
+  'therapist:status': 'subscribe:therapists',
+  'therapist:checked-in': 'subscribe:therapists',
+  'therapist:checked-out': 'subscribe:therapists',
+  'rotation:updated': 'subscribe:rotation',
+  'rotation:next-changed': 'subscribe:rotation',
+  'appointment:status': 'subscribe:appointments',
+  'appointment:created': 'subscribe:appointments',
+  'appointment:updated': 'subscribe:appointments',
+  'appointment:deleted': 'subscribe:appointments',
+  'cashSession:opened': 'subscribe:cash-session',
+  'cashSession:closed': 'subscribe:cash-session',
+  'cashSession:movement': 'subscribe:cash-session',
+  'order:created': 'subscribe:pos',
+  'order:paid': 'subscribe:pos',
+  'stock:updated': 'subscribe:inventory',
+  'stock:low': 'subscribe:inventory',
+};
 
 export interface WSMessage<T = any> {
   event: string;
@@ -119,6 +138,12 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
       setIsConnected(true);
       setConnectionError(null);
       reconnectAttemptsRef.current = 0;
+      const activeSubscriptions = new Set(
+        Array.from(handlersRef.current.keys())
+          .map((event) => subscriptionMap[event])
+          .filter((event): event is string => Boolean(event)),
+      );
+      activeSubscriptions.forEach((event) => socket.emit(event));
       callbacksRef.current.onConnect?.();
     });
 
@@ -188,25 +213,6 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     handlersRef.current.get(event)!.add(handler);
 
     // Send subscription message to server if needed
-    const subscriptionMap: Record<string, string> = {
-      'therapist:status': 'subscribe:therapists',
-      'therapist:checked-in': 'subscribe:therapists',
-      'therapist:checked-out': 'subscribe:therapists',
-      'rotation:updated': 'subscribe:rotation',
-      'rotation:next-changed': 'subscribe:rotation',
-      'appointment:status': 'subscribe:appointments',
-      'appointment:created': 'subscribe:appointments',
-      'appointment:updated': 'subscribe:appointments',
-      'appointment:deleted': 'subscribe:appointments',
-      'cashSession:opened': 'subscribe:cash-session',
-      'cashSession:closed': 'subscribe:cash-session',
-      'cashSession:movement': 'subscribe:cash-session',
-      'order:created': 'subscribe:pos',
-      'order:paid': 'subscribe:pos',
-      'stock:updated': 'subscribe:inventory',
-      'stock:low': 'subscribe:inventory',
-    };
-
     const subEvent = subscriptionMap[event];
     if (subEvent && socketRef.current?.connected) {
       socketRef.current.emit(subEvent);
@@ -251,51 +257,51 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
 
 // Convenience hooks for specific event types
 export function useTherapistStatus(onStatus: (data: TherapistStatusEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => subscribe('therapist:status', onStatus), [subscribe, onStatus]);
 }
 
 export function useTherapistCheckIn(onCheckIn: (data: TherapistCheckedInEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => subscribe('therapist:checked-in', onCheckIn), [subscribe, onCheckIn]);
 }
 
 export function useTherapistCheckOut(onCheckOut: (data: TherapistCheckedOutEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => subscribe('therapist:checked-out', onCheckOut), [subscribe, onCheckOut]);
 }
 
 export function useRotationQueue(onUpdated: (data: RotationUpdatedEvent) => void, onNextChanged?: (data: RotationNextChangedEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => subscribe('rotation:updated', onUpdated), [subscribe, onUpdated]);
   useEffect(() => onNextChanged && subscribe('rotation:next-changed', onNextChanged), [subscribe, onNextChanged]);
 }
 
 export function useAppointmentStatus(onStatus: (data: AppointmentStatusEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => subscribe('appointment:status', onStatus), [subscribe, onStatus]);
 }
 
 export function useCashSession(onOpened?: (data: CashSessionEvent) => void, onClosed?: (data: CashSessionEvent) => void, onMovement?: (data: CashSessionMovementEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => onOpened && subscribe('cashSession:opened', onOpened), [subscribe, onOpened]);
   useEffect(() => onClosed && subscribe('cashSession:closed', onClosed), [subscribe, onClosed]);
   useEffect(() => onMovement && subscribe('cashSession:movement', onMovement), [subscribe, onMovement]);
 }
 
 export function usePOSOrders(onCreated?: (data: OrderEvent) => void, onPaid?: (data: OrderPaidEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => onCreated && subscribe('order:created', onCreated), [subscribe, onCreated]);
   useEffect(() => onPaid && subscribe('order:paid', onPaid), [subscribe, onPaid]);
 }
 
 export function useInventoryStock(onUpdated?: (data: StockEvent) => void, onLow?: (data: StockLowEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => onUpdated && subscribe('stock:updated', onUpdated), [subscribe, onUpdated]);
   useEffect(() => onLow && subscribe('stock:low', onLow), [subscribe, onLow]);
 }
 
 export function useNotifications(onNotification: (data: NotificationEvent) => void) {
-  const { subscribe } = useWebSocket();
+  const { subscribe } = useWebSocketContext();
   useEffect(() => subscribe('system:notification', onNotification), [subscribe, onNotification]);
 }

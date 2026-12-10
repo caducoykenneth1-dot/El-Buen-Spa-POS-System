@@ -18,9 +18,14 @@ const queryClient = new QueryClient({
   },
 });
 
-// Register service worker
 if ('serviceWorker' in navigator) {
-  registerServiceWorker().catch(console.error);
+  if (import.meta.env.PROD) {
+    registerServiceWorker().catch(console.error);
+  } else {
+    navigator.serviceWorker.getRegistrations()
+      .then(registrations => Promise.all(registrations.map(registration => registration.unregister())))
+      .catch(error => console.error('Failed to unregister development service workers:', error));
+  }
 }
 
 function AppWithProviders() {

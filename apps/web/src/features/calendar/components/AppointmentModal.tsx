@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { format } from 'date-fns';
 import { Plus, Minus, UserPlus, Calendar, Tag, User } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
@@ -8,7 +9,7 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
-import type { Client, Service, Staff, Room, Appointment } from '../types';
+import type { Client, Service, Staff, Room, Appointment, CreateAppointmentData, UpdateAppointmentData } from '../types';
 
 interface AppointmentModalProps {
   isOpen: boolean;
@@ -20,9 +21,10 @@ interface AppointmentModalProps {
   staff: Staff[];
   rooms: Room[];
   defaultDate: Date;
-  defaultStaffId?: string;
-  defaultRoomId?: string;
-  onSubmit: (data: any) => Promise<void>;
+  defaultStaffId?: string | null;
+  defaultRoomId?: string | null;
+  onSubmit: (data: CreateAppointmentData | UpdateAppointmentData, appointmentId?: string) => Promise<void>;
+  onCreateClient: (data: { firstName: string; lastName: string; phone?: string; email?: string }) => Promise<Client>;
   isSubmitting: boolean;
   isOnline: boolean;
 }
@@ -65,19 +67,27 @@ export function AppointmentModal({
   defaultStaffId,
   defaultRoomId,
   onSubmit,
+  onCreateClient,
   isSubmitting,
   isOnline,
 }: AppointmentModalProps) {
   const [showClientCreate, setShowClientCreate] = useState(false);
-  const [newClientName, setNewClientName] = useState('');
+  const [newClientFirstName, setNewClientFirstName] = useState('');
+  const [newClientLastName, setNewClientLastName] = useState('');
   const [newClientPhone, setNewClientPhone] = useState('');
   const [newClientEmail, setNewClientEmail] = useState('');
+  const [createdClient, setCreatedClient] = useState<Client | null>(null);
+  const [clientCreateError, setClientCreateError] = useState('');
+  const [submitError, setSubmitError] = useState('');
 
   // Compute default values
   const defaultValues = useMemo((): AppointmentFormData => {
-    const baseDate = appointment ? new Date(appointment.startTime) : defaultDate;
-    const dateStr = baseDate.toISOString().split('T')[0];
-    const timeStr = baseDate.toTimeString().slice(0, 5);
+    const baseDate = appointment ? new Date(appointment.startTime) : new Date(defaultDate);
+    if (!appointment && baseDate.getHours() === 0 && baseDate.getMinutes() === 0) {
+      baseDate.setHours(9, 0, 0, 0);
+    }
+    const dateStr = format(baseDate, 'yyyy-MM-dd');
+    const timeStr = format(baseDate, 'HH:mm');
 
     const totalDuration = appointment?.totalDuration || services[0]?.durationMin || 60;
     const isWalkIn = appointment?.isWalkIn || false;
@@ -92,8 +102,16 @@ export function AppointmentModal({
         variantId: s.variantId,
         staffId: s.staff?.id,
       })) || [{ serviceId: services[0]?.id || '', variantId: '', staffId: '' }],
-      staffId: appointment?.staff[0]?.staffId || defaultStaffId || staff[0]?.id || '',
-      roomId: appointment?.roomId || defaultRoomId || rooms[0]?.id || '',
+      staffId: appointment
+        ? appointment.staff[0]?.staffId || ''
+        : defaultStaffId !== undefined
+          ? defaultStaffId || ''
+          : staff[0]?.id || '',
+      roomId: appointment
+        ? appointment.roomId ?? ''
+        : defaultRoomId !== undefined
+          ? defaultRoomId || ''
+          : rooms[0]?.id || '',
       date: dateStr,
       startTime: timeStr,
       duration: totalDuration,
@@ -108,6 +126,7 @@ export function AppointmentModal({
     handleSubmit,
     watch,
     setValue,
+    reset,
     formState: { errors },
   } = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
@@ -123,6 +142,44 @@ export function AppointmentModal({
   const watchedServices = watch('services');
   const watchedSource = watch('source');
   const watchedClientId = watch('clientId');
+  const watchedDate = watch('date');
+  const watchedStartTime = watch('startTime');
+
+  const earliestStartTime = new Date();
+  earliestStartTime.setSeconds(0, 0);
+  earliestStartTime.setMinutes(earliestStartTime.getMinutes() + 1);
+  const earliestDate = format(earliestStartTime, 'yyyy-MM-dd');
+  const originalStartTime = appointment ? new Date(appointment.startTime) : null;
+  const isOriginalStartTime = Boolean(
+    mode === 'edit'
+    && originalStartTime
+    && watchedDate
+    && watchedStartTime
+    && new Date(`${watchedDate}T${watchedStartTime}:00`).getTime() === originalStartTime.getTime(),
+  );
+  const selectedStartTime = watchedDate && watchedStartTime
+    ? new Date(`${watchedDate}T${watchedStartTime}:00`)
+    : null;
+  const isPastStartTime = Boolean(
+    mode !== 'view'
+    && selectedStartTime
+    && !Number.isNaN(selectedStartTime.getTime())
+    && selectedStartTime.getTime() <= Date.now()
+    && !isOriginalStartTime,
+  );
+  const minDate = mode === 'edit' && originalStartTime && originalStartTime < earliestStartTime
+    ? format(originalStartTime, 'yyyy-MM-dd')
+    : earliestDate;
+  const minTime = watchedDate === earliestDate && !isOriginalStartTime
+    ? format(earliestStartTime, 'HH:mm')
+    : undefined;
+
+  useEffect(() => {
+    if (isOpen) reset(defaultValues);
+    setCreatedClient(null);
+    setShowClientCreate(false);
+    setClientCreateError('');
+  }, [isOpen, appointment, defaultValues, reset]);
 
   // Calculate total duration and price
   const { totalDuration, totalPrice } = useMemo(() => {
@@ -155,50 +212,78 @@ export function AppointmentModal({
   }, [totalDuration, setValue]);
 
   // Handle client selection
-  const selectedClient = clients.find(c => c.id === watchedClientId);
+  const modalClients = createdClient
+    ? [...clients.filter((client) => client.id !== createdClient.id), createdClient]
+    : clients;
+  const selectedClient = modalClients.find(c => c.id === watchedClientId);
 
-  const handleClientCreate = useCallback(() => {
-    if (!newClientName.trim()) return;
-    // In a real app, this would call the API to create a client
-    // For now, we'll add to local list
-    const tempClient: Client = {
-      id: `temp-${Date.now()}`,
-      code: `CLI-TEMP`,
-      name: newClientName,
-      phone: newClientPhone,
-      email: newClientEmail,
-      dateOfBirth: '',
-      gender: '',
-      notes: '',
-      tags: [],
-      isActive: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    // Add to clients array (would need to be passed via context or state management)
-    // For now, just close the modal and set the client
-    setValue('clientId', tempClient.id);
-    setShowClientCreate(false);
-    setNewClientName('');
-    setNewClientPhone('');
-    setNewClientEmail('');
-  }, [newClientName, newClientPhone, newClientEmail, setValue]);
+  const handleClientCreate = useCallback(async () => {
+    if (!newClientFirstName.trim() || !newClientLastName.trim()) return;
+    setClientCreateError('');
+    try {
+      const client = await onCreateClient({
+        firstName: newClientFirstName.trim(),
+        lastName: newClientLastName.trim(),
+        phone: newClientPhone.trim() || undefined,
+        email: newClientEmail.trim() || undefined,
+      });
+      setCreatedClient(client);
+      setValue('clientId', client.id, { shouldValidate: true });
+      setShowClientCreate(false);
+      setNewClientFirstName('');
+      setNewClientLastName('');
+      setNewClientPhone('');
+      setNewClientEmail('');
+    } catch (error) {
+      console.error('Failed to create appointment client:', error);
+      setClientCreateError('Failed to create client. Please try again.');
+    }
+  }, [newClientFirstName, newClientLastName, newClientPhone, newClientEmail, onCreateClient, setValue]);
 
   const handleSubmitForm = useCallback(async (data: AppointmentFormData) => {
-    // Prepare data for API
-    const submitData = {
-      clientId: data.clientId,
-      serviceIds: data.services.map(s => s.serviceId),
-      variantIds: data.services.map(s => s.variantId).filter(Boolean),
-      staffIds: data.staffId ? [data.staffId] : (data.services.map(s => s.staffId).filter(Boolean) as string[]),
-      roomId: data.roomId || undefined,
-      startTime: `${data.date}T${data.startTime}:00`,
-      notes: data.notes,
-      source: data.source,
-      isWalkIn: data.isWalkIn,
-    };
-    await onSubmit(submitData);
-  }, [onSubmit]);
+    setSubmitError('');
+    try {
+      const selectedStartTime = new Date(`${data.date}T${data.startTime}:00`);
+      const unchangedExistingStart = mode === 'edit'
+        && appointment
+        && selectedStartTime.getTime() === new Date(appointment.startTime).getTime();
+      if (
+        Number.isNaN(selectedStartTime.getTime())
+        || (selectedStartTime.getTime() <= Date.now() && !unchangedExistingStart)
+      ) {
+        setSubmitError('Appointments must be scheduled for a future date and time.');
+        return;
+      }
+
+      const startTime = selectedStartTime.toISOString();
+      if (mode === 'edit' && appointment) {
+        const updateData: UpdateAppointmentData = {
+          startTime,
+          staffIds: data.staffId ? [data.staffId] : undefined,
+          roomId: data.roomId || null,
+          notes: data.notes,
+        };
+        await onSubmit(updateData, appointment.id);
+        return;
+      }
+
+      const submitData = {
+        clientId: data.clientId,
+        serviceIds: data.services.map(s => s.serviceId),
+        variantIds: data.services.map(s => s.variantId || ''),
+        staffIds: data.staffId ? [data.staffId] : (data.services.map(s => s.staffId).filter(Boolean) as string[]),
+        roomId: data.roomId || undefined,
+        startTime,
+        notes: data.notes,
+        source: data.source,
+        isWalkIn: data.isWalkIn,
+      };
+      await onSubmit(submitData);
+    } catch (error) {
+      console.error('Failed to save appointment:', error);
+      setSubmitError('Unable to save appointment. Please try again.');
+    }
+  }, [mode, appointment, onSubmit]);
 
   if (!isOpen) return null;
 
@@ -223,13 +308,22 @@ export function AppointmentModal({
           <CardContent className="pt-0">
             {showClientCreate ? (
               <div className="space-y-4">
-                <Input
-                  label="Client Name *"
-                  value={newClientName}
-                  onChange={(e) => setNewClientName(e.target.value)}
-                  placeholder="Enter client name"
-                  required
-                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    label="First Name *"
+                    value={newClientFirstName}
+                    onChange={(e) => setNewClientFirstName(e.target.value)}
+                    placeholder="First name"
+                    required
+                  />
+                  <Input
+                    label="Last Name *"
+                    value={newClientLastName}
+                    onChange={(e) => setNewClientLastName(e.target.value)}
+                    placeholder="Last name"
+                    required
+                  />
+                </div>
                 <Input
                   label="Phone"
                   value={newClientPhone}
@@ -246,11 +340,17 @@ export function AppointmentModal({
                 />
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="secondary" onClick={() => setShowClientCreate(false)}>Cancel</Button>
-                  <Button type="button" onClick={handleClientCreate} disabled={!newClientName.trim()}>
+                  <Button
+                    type="button"
+                    onClick={handleClientCreate}
+                    disabled={!newClientFirstName.trim() || !newClientLastName.trim() || !isOnline}
+                  >
                     <UserPlus className="h-4 w-4 mr-1" />
                     Create Client
                   </Button>
                 </div>
+                {clientCreateError && <p className="text-sm text-red-600" role="alert">{clientCreateError}</p>}
+                {!isOnline && <p className="text-sm text-amber-700">Connect to the internet to create a new client.</p>}
               </div>
             ) : (
               <div className="space-y-4">
@@ -266,9 +366,10 @@ export function AppointmentModal({
                           'flex-1 px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500',
                           errors.clientId ? 'border-red-300 focus:border-red-500' : 'border-neutral-300'
                         )}
+                        disabled={mode !== 'create'}
                       >
                         <option value="">Select existing client...</option>
-                        {clients.map((client) => (
+                        {modalClients.map((client) => (
                           <option key={client.id} value={client.id}>
                             {client.name} ({client.code})
                           </option>
@@ -282,6 +383,7 @@ export function AppointmentModal({
                     size="sm"
                     onClick={() => setShowClientCreate(true)}
                     className="h-10"
+                    disabled={mode !== 'create' || !isOnline}
                   >
                     <UserPlus className="h-4 w-4" />
                     <span className="hidden sm:inline">New Client</span>
@@ -317,6 +419,7 @@ export function AppointmentModal({
                   name="source"
                   value="reservation"
                   checked={watchedSource === 'reservation'}
+                  disabled={mode !== 'create'}
                   onChange={(e) => {
                     setValue('source', e.target.value as any);
                     setValue('isWalkIn', false);
@@ -337,6 +440,7 @@ export function AppointmentModal({
                   name="source"
                   value="walk-in"
                   checked={watchedSource === 'walk-in'}
+                  disabled={mode !== 'create'}
                   onChange={(e) => {
                     setValue('source', e.target.value as any);
                     setValue('isWalkIn', true);
@@ -367,7 +471,7 @@ export function AppointmentModal({
               variant="secondary"
               size="sm"
               onClick={() => appendService({ serviceId: '', variantId: '', staffId: '' })}
-              disabled={mode === 'view'}
+              disabled={mode !== 'create'}
             >
               <Plus className="h-4 w-4 mr-1" />
               Add Service
@@ -389,12 +493,12 @@ export function AppointmentModal({
                           'w-full px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500',
                           errors.services?.[index]?.serviceId ? 'border-red-300 focus:border-red-500' : 'border-neutral-300'
                         )}
-                        disabled={mode === 'view'}
+                        disabled={mode !== 'create'}
                       >
                         <option value="">Select service...</option>
                         {services.map((service) => (
                           <option key={service.id} value={service.id}>
-                            {service.name} ({service.durationMin}min, ₱{service.basePrice})
+                            {service.name} ({service.durationMin}min, ₱{(service.basePrice / 100).toLocaleString()})
                           </option>
                         ))}
                       </select>
@@ -415,12 +519,12 @@ export function AppointmentModal({
                         <select
                           {...field}
                           className="w-full px-3 py-2 border border-neutral-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                          disabled={mode === 'view'}
+                          disabled={mode !== 'create'}
                         >
                           <option value="">Default</option>
                           {variants.map((variant) => (
                             <option key={variant.id} value={variant.id}>
-                              {variant.name} ({variant.durationMin}min, ₱{variant.price})
+                              {variant.name} ({variant.durationMin}min, ₱{(variant.price / 100).toLocaleString()})
                             </option>
                           ))}
                         </select>
@@ -438,7 +542,7 @@ export function AppointmentModal({
                       <select
                         {...field}
                         className="w-full px-3 py-2 border border-neutral-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                        disabled={mode === 'view'}
+                        disabled={mode !== 'create'}
                       >
                         <option value="">Auto-assign</option>
                         {staff.map((s) => (
@@ -456,7 +560,7 @@ export function AppointmentModal({
                     size="sm"
                     className="h-10 mt-6"
                     onClick={() => removeService(index)}
-                    disabled={mode === 'view'}
+                    disabled={mode !== 'create'}
                   >
                     <Minus className="h-4 w-4" />
                   </Button>
@@ -489,6 +593,7 @@ export function AppointmentModal({
                     <input
                       {...field}
                       type="date"
+                      min={minDate}
                       className={clsx(
                         'w-full px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500',
                         errors.date ? 'border-red-300 focus:border-red-500' : 'border-neutral-300'
@@ -510,6 +615,7 @@ export function AppointmentModal({
                     <input
                       {...field}
                       type="time"
+                      min={minTime}
                       className={clsx(
                         'w-full px-3 py-2 border rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500',
                         errors.startTime ? 'border-red-300 focus:border-red-500' : 'border-neutral-300'
@@ -517,6 +623,11 @@ export function AppointmentModal({
                       disabled={mode === 'view'}
                     />
                     {errors.startTime && <p className="text-sm text-red-600 mt-1">{errors.startTime.message}</p>}
+                    {isPastStartTime && (
+                      <p className="mt-1 text-sm text-red-600" role="alert">
+                        Choose a future date and time.
+                      </p>
+                    )}
                   </div>
                 )}
               />
@@ -570,7 +681,7 @@ export function AppointmentModal({
               </div>
               <div className="p-3 bg-green-50 rounded-lg">
                 <p className="text-sm text-neutral-500">Estimated Price</p>
-                <p className="text-xl font-bold text-neutral-900">₱{totalPrice.toLocaleString()}</p>
+                <p className="text-xl font-bold text-neutral-900">₱{(totalPrice / 100).toLocaleString()}</p>
               </div>
             </div>
           </CardContent>
@@ -608,12 +719,13 @@ export function AppointmentModal({
         )}
 
         {/* Actions */}
+        {submitError && <p className="text-sm text-red-600" role="alert">{submitError}</p>}
         <div className="sticky bottom-0 flex justify-end gap-3 border-t border-neutral-200 bg-white pt-4 pb-[env(safe-area-inset-bottom)]">
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           {mode !== 'view' && (
-            <Button type="submit" loading={isSubmitting}>
+            <Button type="submit" loading={isSubmitting} disabled={isPastStartTime}>
               {mode === 'create' ? 'Create Appointment' : 'Save Changes'}
             </Button>
           )}

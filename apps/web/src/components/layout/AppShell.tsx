@@ -14,11 +14,13 @@ export function AppShell() {
   const navigation = [
     ...(isAdmin ? [{ href: '/dashboard', label: 'Dashboard', icon: 'LayoutDashboard' }] : []),
     { href: '/live-dashboard', label: 'Live Dashboard', icon: 'Activity' },
+    { href: '/attendance', label: 'Attendance', icon: 'CalendarCheck' },
     { href: '/calendar', label: 'Calendar', icon: 'Calendar' },
     { href: '/clients', label: 'Clients', icon: 'Users' },
     { href: '/pos', label: 'POS', icon: 'ShoppingCart' },
     ...(isAdmin ? [
       { href: '/staff', label: 'Staff', icon: 'UserCog' },
+      { href: '/services', label: 'Services', icon: 'Briefcase' },
       { href: '/inventory', label: 'Inventory', icon: 'Package' },
       { href: '/expenses', label: 'Expenses', icon: 'Receipt' },
       { href: '/reports', label: 'Reports', icon: 'BarChart' },

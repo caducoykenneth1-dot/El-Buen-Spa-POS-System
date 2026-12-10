@@ -10,6 +10,7 @@ export function useCalendar(initialDate = new Date()) {
 
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [createDefaultSlot, setCreateDefaultSlot] = useState<TimeSlot | null>(null);
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'view'>('create');
   const [draggedAppointment, setDraggedAppointment] = useState<Appointment | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<TimeSlot | null>(null);
@@ -72,11 +73,11 @@ export function useCalendar(initialDate = new Date()) {
   // Time slots configuration
   const timeSlots = useMemo(() => {
     const slots: Date[] = [];
-    const startHour = 8;
-    const endHour = 22;
+    const startHour = 9;
+    const endHour = 21;
     const intervalMinutes = 30;
 
-    const baseDate = startOfDay(new Date());
+    const baseDate = startOfDay(viewState.selectedDate);
     for (let hour = startHour; hour < endHour; hour++) {
       for (let minute = 0; minute < 60; minute += intervalMinutes) {
         const slot = new Date(baseDate);
@@ -85,23 +86,26 @@ export function useCalendar(initialDate = new Date()) {
       }
     }
     return slots;
-  }, []);
+  }, [viewState.selectedDate]);
 
   // Modal handlers
-  const openCreateModal = useCallback((_slot?: TimeSlot) => {
+  const openCreateModal = useCallback((slot?: TimeSlot) => {
     setSelectedAppointment(null);
+    setCreateDefaultSlot(slot ?? null);
     setModalMode('create');
     setIsModalOpen(true);
   }, []);
 
   const openEditModal = useCallback((appointment: Appointment) => {
     setSelectedAppointment(appointment);
+    setCreateDefaultSlot(null);
     setModalMode('edit');
     setIsModalOpen(true);
   }, []);
 
   const openViewModal = useCallback((appointment: Appointment) => {
     setSelectedAppointment(appointment);
+    setCreateDefaultSlot(null);
     setModalMode('view');
     setIsModalOpen(true);
   }, []);
@@ -109,6 +113,7 @@ export function useCalendar(initialDate = new Date()) {
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
     setSelectedAppointment(null);
+    setCreateDefaultSlot(null);
     setModalMode('create');
   }, []);
 
@@ -153,6 +158,7 @@ export function useCalendar(initialDate = new Date()) {
     viewState,
     selectedAppointment,
     isModalOpen,
+    createDefaultSlot,
     modalMode,
     draggedAppointment,
     dragOverSlot,

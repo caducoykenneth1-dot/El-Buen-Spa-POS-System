@@ -90,10 +90,10 @@ export function useUsePackageSession() {
       data: { appointmentId?: string; serviceId?: string; staffId?: string; notes?: string };
     }) => {
       return offlineMutation({
-        entity: 'clients',
+        entity: 'clientPackages',
         operation: 'update',
         entityId: clientPackageId,
-        data,
+        data: { ...data, _syncAction: 'use-session' },
         apiCall: () => api.post(`/packages/${clientPackageId}/use-session`, data),
         onSuccess: () => {
           // Invalidate all client packages queries since we don't know the clientId here
@@ -116,7 +116,7 @@ export function useCreatePackageDefinition() {
   return useMutation({
     mutationFn: async (data: Partial<PackageDefinition>) => {
       return offlineMutation({
-        entity: 'clients',
+        entity: 'packageDefinitions',
         operation: 'create',
         entityId: `pkg-def-${Date.now()}`,
         data,
@@ -139,7 +139,7 @@ export function useUpdatePackageDefinition() {
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<PackageDefinition> }) => {
       return offlineMutation({
-        entity: 'clients',
+        entity: 'packageDefinitions',
         operation: 'update',
         entityId: id,
         data,

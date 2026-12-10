@@ -62,6 +62,16 @@ export class ClientsService {
   }
 
   async create(branchId: string, data: any) {
+    const duplicate = await this.prisma.client.findFirst({
+      where: {
+        branchId,
+        firstName: { equals: data.firstName },
+        lastName: { equals: data.lastName },
+      },
+      select: { id: true },
+    });
+    if (duplicate) throw new ConflictException('A client with this name already exists');
+
     const lastClient = await this.prisma.client.findFirst({
       where: { branchId },
       orderBy: { code: 'desc' },
@@ -81,6 +91,21 @@ export class ClientsService {
 
   async update(id: string, branchId: string, data: any) {
     await this.findById(id, branchId);
+    if (data.firstName !== undefined || data.lastName !== undefined) {
+      const current = await this.prisma.client.findUnique({ where: { id }, select: { firstName: true, lastName: true } });
+      const firstName = data.firstName ?? current?.firstName;
+      const lastName = data.lastName ?? current?.lastName;
+      const duplicate = await this.prisma.client.findFirst({
+        where: {
+          branchId,
+          id: { not: id },
+          firstName: { equals: firstName },
+          lastName: { equals: lastName },
+        },
+        select: { id: true },
+      });
+      if (duplicate) throw new ConflictException('A client with this name already exists');
+    }
     return this.prisma.client.update({ where: { id }, data });
   }
 

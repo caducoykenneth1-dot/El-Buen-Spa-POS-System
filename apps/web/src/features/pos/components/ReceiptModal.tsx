@@ -184,7 +184,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
     if (d.order.discountTotal > 0) text += `Discount: -${formatPrice(d.order.discountTotal)}\n`;
     text += `Tax: ${formatPrice(d.order.taxTotal)}\n`;
     if (d.order.tipAmount) text += `Tip: ${formatPrice(d.order.tipAmount)}\n`;
-    text += `Total: ${formatPrice(d.order.total + (d.order.tipAmount || 0))}\n\n`;
+    text += `Total: ${formatPrice(d.order.total)}\n\n`;
 
     text += `PAYMENTS:\n`;
     d.order.payments.forEach(p => {
@@ -268,7 +268,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
 
           {/* Items */}
           <div className="mb-4">
-            {data.order.items.map((item, i) => (
+            {data.order.items.filter(item => item.type !== 'TIP').map((item, i) => (
               <div key={item.id || i} className="mb-3">
                 <div className="flex justify-between">
                   <span className="font-medium">{item.name}</span>
@@ -317,7 +317,7 @@ export function ReceiptModal({ isOpen, onClose, data }: ReceiptModalProps) {
             )}
             <div className="border-t border-neutral-200 pt-1 flex justify-between text-base font-bold">
               <span>TOTAL</span>
-              <span>{formatPrice(data.order.total + (data.order.tipAmount || 0))}</span>
+              <span>{formatPrice(data.order.total)}</span>
             </div>
           </div>
 

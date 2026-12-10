@@ -111,7 +111,7 @@ export function useStaffAttendance(staffId: string, params: AttendanceQueryParam
       if (params.page) searchParams.set('page', String(params.page));
       if (params.limit) searchParams.set('limit', String(params.limit));
 
-      const response = await api.get<PaginatedResponse<Attendance>>(`/attendance?${searchParams.toString()}`);
+      const response = await api.get<Attendance[]>(`/attendance?${searchParams.toString()}`);
       return response.data;
     },
     enabled: !!staffId,
@@ -298,12 +298,14 @@ export function useCheckInAttendance() {
   return useMutation({
     mutationFn: async (data: AttendanceFormData) => {
       const tempId = `att-${Date.now()}`;
+      const payload = { attendance: [data] };
       return offlineMutation({
         entity: 'attendance',
         operation: 'create',
         entityId: tempId,
         data,
-        apiCall: () => api.post('/attendance/check-in', data),
+        queueData: payload,
+        apiCall: () => api.post('/attendance/check-in', payload),
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: staffKeys.attendanceToday() });
           queryClient.invalidateQueries({ queryKey: staffKeys.attendance(data.staffId) });

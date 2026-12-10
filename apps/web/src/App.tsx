@@ -8,10 +8,12 @@ import { WebSocketProvider } from './components/WebSocketProvider';
 const LoginPage = lazy(() => import('./features/auth/LoginPage').then(({ LoginPage }) => ({ default: LoginPage })));
 const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage').then(({ DashboardPage }) => ({ default: DashboardPage })));
 const LiveDashboardPage = lazy(() => import('./features/live-dashboard/LiveDashboardPage').then(({ LiveDashboardPage }) => ({ default: LiveDashboardPage })));
+const AttendancePage = lazy(() => import('./features/attendance/AttendancePage').then(({ AttendancePage }) => ({ default: AttendancePage })));
 const CalendarPage = lazy(() => import('./features/calendar/CalendarPage').then(({ CalendarPage }) => ({ default: CalendarPage })));
 const ClientsPage = lazy(() => import('./features/clients/ClientsPage').then(({ ClientsPage }) => ({ default: ClientsPage })));
 const ClientDetailPage = lazy(() => import('./features/clients/ClientDetailPage').then(({ ClientDetailPage }) => ({ default: ClientDetailPage })));
 const POSPage = lazy(() => import('./features/pos/POSPage').then(({ POSPage }) => ({ default: POSPage })));
+const ServicesPage = lazy(() => import('./features/services/ServicesPage').then(({ ServicesPage }) => ({ default: ServicesPage })));
 const StaffPage = lazy(() => import('./features/staff/StaffPage').then(({ StaffPage }) => ({ default: StaffPage })));
 const StaffDetailPage = lazy(() => import('./features/staff/StaffDetailPage').then(({ StaffDetailPage }) => ({ default: StaffDetailPage })));
 const TherapistProfilePage = lazy(() => import('./features/therapist-profile/TherapistProfilePage').then(({ TherapistProfilePage }) => ({ default: TherapistProfilePage })));
@@ -79,10 +81,12 @@ function App() {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<RoleRoute adminOnly><LazyPage><DashboardPage /></LazyPage></RoleRoute>} />
           <Route path="live-dashboard" element={<RoleRoute><LazyPage><LiveDashboardPage /></LazyPage></RoleRoute>} />
+          <Route path="attendance" element={<RoleRoute><LazyPage><AttendancePage /></LazyPage></RoleRoute>} />
           <Route path="calendar" element={<RoleRoute><LazyPage><CalendarPage /></LazyPage></RoleRoute>} />
           <Route path="clients" element={<RoleRoute><LazyPage><ClientsPage /></LazyPage></RoleRoute>} />
           <Route path="clients/:id" element={<RoleRoute><LazyPage><ClientDetailPage /></LazyPage></RoleRoute>} />
           <Route path="pos" element={<RoleRoute><LazyPage><POSPage /></LazyPage></RoleRoute>} />
+          <Route path="services" element={<RoleRoute adminOnly><LazyPage><ServicesPage /></LazyPage></RoleRoute>} />
           <Route path="staff" element={<RoleRoute adminOnly><LazyPage><StaffPage /></LazyPage></RoleRoute>} />
           <Route path="staff/:id" element={<RoleRoute adminOnly><LazyPage><StaffDetailPage /></LazyPage></RoleRoute>} />
           <Route path="therapists/:id" element={<RoleRoute adminOnly><LazyPage><TherapistProfilePage /></LazyPage></RoleRoute>} />

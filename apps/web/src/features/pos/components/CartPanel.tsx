@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Minus, Plus, Trash2, Tag, Percent, Tag as TagIcon, X } from 'lucide-react';
 import { useCartStore } from '../hooks/useCart';
 import { Button } from '../../../components/ui/Button';
@@ -29,13 +29,22 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
     updateVariant,
     updateNotes,
     getTotals,
+    getItemCount,
     clearCart,
   } = useCartStore();
 
   const totals = getTotals();
+  const itemCount = getItemCount();
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
   const [editingDiscount, setEditingDiscount] = useState<string | null>(null);
+  const [discountTypeDraft, setDiscountTypeDraft] = useState<'fixed' | 'percent'>('fixed');
+  const [discountValueDraft, setDiscountValueDraft] = useState('');
   const [editingNotes, setEditingNotes] = useState<string | null>(null);
+  const [tipDraft, setTipDraft] = useState((tipAmount / 100).toFixed(2));
+
+  useEffect(() => {
+    setTipDraft((tipAmount / 100).toFixed(2));
+  }, [tipAmount]);
 
   const isExpanded = (id: string) => expandedItems.has(id);
   const toggleExpand = (id: string) => {
@@ -51,23 +60,36 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
     return `₱${(centavos / 100).toLocaleString()}`;
   };
 
-  const handleDiscountChange = (itemId: string, type: 'fixed' | 'percent', value: string) => {
-    const numValue = type === 'fixed' ? Math.round(parseFloat(value) * 100) : parseInt(value, 10);
-    if (!isNaN(numValue)) {
-      updateDiscount(itemId, type, numValue);
-    }
+  const startEditingDiscount = (itemId: string, type: 'fixed' | 'percent', value: number) => {
+    setEditingDiscount(itemId);
+    setDiscountTypeDraft(type);
+    setDiscountValueDraft(type === 'fixed' ? (value / 100).toFixed(2) : String(value));
   };
 
-  const handleTipChange = (value: string) => {
-    const numValue = Math.round(parseFloat(value) * 100);
-    if (!isNaN(numValue)) {
-      setTipAmount(numValue);
-    }
+  const saveDiscount = (itemId: string) => {
+    const parsedValue = Number.parseFloat(discountValueDraft);
+    const value = Number.isFinite(parsedValue)
+      ? discountTypeDraft === 'fixed'
+        ? Math.round(parsedValue * 100)
+        : Math.round(parsedValue)
+      : 0;
+    updateDiscount(itemId, discountTypeDraft, value);
+    setEditingDiscount(null);
+  };
+
+  const commitTip = () => {
+    const parsedTip = Number.parseFloat(tipDraft);
+    setTipAmount(Number.isFinite(parsedTip) ? Math.max(0, Math.round(parsedTip * 100)) : 0);
+  };
+
+  const setTipPercent = (percent: number) => {
+    const tipBase = Math.max(0, totals.subtotal - totals.discountTotal);
+    setTipAmount(Math.round(tipBase * percent / 100));
   };
 
   if (items.length === 0) {
     return (
-      <div className={clsx('w-full flex flex-col h-[calc(100vh-4rem)] bg-white border-l border-neutral-200', className)}>
+      <div className={clsx('w-full min-h-0 flex flex-col bg-white border-l border-neutral-200', className)}>
         <div className="p-4 border-b border-neutral-200">
           <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
             <Tag className="h-5 w-5" />
@@ -95,13 +117,13 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
   }
 
   return (
-    <div className={clsx('w-full flex flex-col h-[calc(100vh-4rem)] bg-white border-l border-neutral-200', className)}>
+    <div className={clsx('w-full min-h-0 flex flex-col bg-white border-l border-neutral-200', className)}>
       {/* Header */}
       <div className="p-4 border-b border-neutral-200 bg-white sticky top-0 z-10">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
             <Tag className="h-5 w-5" />
-            Cart ({items.length})
+            Cart ({itemCount} {itemCount === 1 ? 'unit' : 'units'})
           </h2>
           {appointmentId && (
             <Badge variant="info" className="text-xs">
@@ -130,7 +152,7 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
       </div>
 
       {/* Cart Items */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-3">
         {items.map((item) => {
           const basePrice = item.unitPrice * item.quantity;
           const discount = item.discountType === 'fixed'
@@ -331,24 +353,52 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
                       {editingDiscount === item.id ? (
                         <div className="flex items-center gap-2">
                           <select
-                            value={item.discountType}
-                            onChange={(e) => handleDiscountChange(item.id, e.target.value as 'fixed' | 'percent', item.discountValue.toString())}
+                            value={discountTypeDraft}
+                            onChange={(e) => {
+                              const nextType = e.target.value as 'fixed' | 'percent';
+                              const lineSubtotal = item.unitPrice * item.quantity;
+                              const draftValue = Number.parseFloat(discountValueDraft);
+                              const currentDiscount = Number.isFinite(draftValue)
+                                ? discountTypeDraft === 'fixed'
+                                  ? Math.min(Math.round(draftValue * 100), lineSubtotal)
+                                  : Math.round(lineSubtotal * draftValue / 100)
+                                : 0;
+                              setDiscountTypeDraft(nextType);
+                              setDiscountValueDraft(nextType === 'fixed'
+                                ? (currentDiscount / 100).toFixed(2)
+                                : lineSubtotal > 0
+                                  ? String(Math.round(currentDiscount / lineSubtotal * 100))
+                                  : '0');
+                            }}
                             className="px-2 py-1 border border-neutral-300 rounded text-sm focus:ring-2 focus:ring-primary-500"
                           >
                             <option value="fixed">₱ Fixed</option>
                             <option value="percent">% Percent</option>
                           </select>
                           <Input
-                            type={item.discountType === 'fixed' ? 'number' : 'number'}
-                            placeholder={item.discountType === 'fixed' ? 'Amount' : 'Percent'}
-                            value={item.discountType === 'fixed' ? (item.discountValue / 100).toFixed(2) : item.discountValue.toString()}
-                            onChange={(e) => handleDiscountChange(item.id, item.discountType, e.target.value)}
+                            type="number"
+                            min="0"
+                            max={discountTypeDraft === 'percent' ? '100' : undefined}
+                            step={discountTypeDraft === 'fixed' ? '0.01' : '1'}
+                            placeholder={discountTypeDraft === 'fixed' ? 'Amount' : 'Percent'}
+                            value={discountValueDraft}
+                            onChange={(e) => setDiscountValueDraft(e.target.value)}
                             className="w-24 text-sm"
-                            onBlur={() => setEditingDiscount(null)}
-                            onKeyDown={(e) => e.key === 'Enter' && setEditingDiscount(null)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveDiscount(item.id);
+                              if (e.key === 'Escape') setEditingDiscount(null);
+                            }}
                             autoFocus
                           />
-                          <Button variant="ghost" size="sm" onClick={() => setEditingDiscount(null)}>
+                          <Button variant="secondary" size="sm" onClick={() => saveDiscount(item.id)}>
+                            Apply
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Cancel discount edit"
+                            onClick={() => setEditingDiscount(null)}
+                          >
                             <X className="h-4 w-4" />
                           </Button>
                         </div>
@@ -357,7 +407,7 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
                           variant="ghost"
                           size="sm"
                           className="justify-start gap-1"
-                          onClick={() => setEditingDiscount(item.id)}
+                          onClick={() => startEditingDiscount(item.id, item.discountType, item.discountValue)}
                         >
                           {item.discountValue > 0 ? (
                             <>
@@ -464,15 +514,47 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
             </div>
 
             {/* Tip */}
-            <div className="flex items-center gap-2">
-              <label className="text-sm text-neutral-600 w-24">Tip</label>
-              <Input
-                type="number"
-                placeholder="0.00"
-                value={(tipAmount / 100).toFixed(2)}
-                onChange={(e) => handleTipChange(e.target.value)}
-                className="w-32 text-right"
-              />
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <label className="text-sm text-neutral-600 w-24">Tip</label>
+                <Input
+                  type="number"
+                  placeholder="0.00"
+                  min="0"
+                  step="0.01"
+                  value={tipDraft}
+                  onChange={(e) => setTipDraft(e.target.value)}
+                  onBlur={commitTip}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                  className="w-32 text-right"
+                  aria-label="Tip amount in pesos"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {[5, 10, 15].map((percent) => (
+                  <Button
+                    key={percent}
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setTipPercent(percent)}
+                    aria-label={`Set ${percent}% tip`}
+                  >
+                    {percent}%
+                  </Button>
+                ))}
+                {tipAmount > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setTipAmount(0)}
+                    aria-label="Remove tip"
+                  >
+                    No tip
+                  </Button>
+                )}
+              </div>
             </div>
 
             <div className="border-t border-neutral-200 pt-2 flex justify-between text-lg font-bold">

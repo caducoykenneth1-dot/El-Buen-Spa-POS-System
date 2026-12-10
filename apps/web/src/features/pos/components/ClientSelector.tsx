@@ -32,7 +32,7 @@ export function ClientSelector({ isOpen, onClose }: ClientSelectorProps) {
   const [newClientEmail, setNewClientEmail] = useState('');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
 
-  const { data: clientsData, isLoading: clientsLoading, refetch: refetchClients } = useClients(search);
+  const { data: clientsData, isLoading: clientsLoading } = useClients(search);
   const createClient = useCreateClient();
   const { setClient, addPackageSession } = useCartStore();
 
@@ -59,13 +59,20 @@ export function ClientSelector({ isOpen, onClose }: ClientSelectorProps) {
       const [firstName, ...lastNameParts] = newClientName.trim().split(' ');
       const lastName = lastNameParts.join(' ') || '';
 
-      await createClient.mutateAsync({
+      const result = await createClient.mutateAsync({
         firstName,
         lastName,
         phone: newClientPhone.trim() || undefined,
         email: newClientEmail.trim() || undefined,
         marketingOptIn: false,
-        isActive: true,
+      });
+
+      const createdClient = result.data;
+      if (!createdClient?.id) throw new Error('The client was created without an ID');
+      setClient({
+        id: createdClient.id,
+        name: `${createdClient.firstName || firstName} ${createdClient.lastName || lastName}`.trim(),
+        phone: createdClient.phone ?? (newClientPhone.trim() || undefined),
       });
 
       // Reset form
@@ -73,24 +80,21 @@ export function ClientSelector({ isOpen, onClose }: ClientSelectorProps) {
       setNewClientPhone('');
       setNewClientEmail('');
       setShowCreateForm(false);
-
-      // Refetch clients
-      refetchClients();
+      onClose();
     } catch (err) {
       console.error('Failed to create client:', err);
       alert('Failed to create client. Please try again.');
     }
-  }, [newClientName, newClientPhone, newClientEmail, createClient, refetchClients]);
+  }, [newClientName, newClientPhone, newClientEmail, createClient, setClient, onClose]);
 
   const handleAddPackageSession = useCallback(async (client: ClientWithPackages, packageItem: any) => {
+    // Select the package owner first so changing clients clears any previous client's package entries.
+    handleSelectClient(client);
     // Add package session to cart
     addPackageSession(
-      { id: packageItem.packageDefId, name: packageItem.packageDefinition?.name || 'Package' },
-      { sessionsRemaining: packageItem.sessionsRemaining }
+      { id: packageItem.packageDefId, name: packageItem.packageDef?.name || packageItem.packageDefinition?.name || 'Package' },
+      { id: packageItem.id, sessionsRemaining: packageItem.sessionsRemaining }
     );
-
-    // Also select the client
-    handleSelectClient(client);
   }, [addPackageSession, handleSelectClient]);
 
   if (!isOpen) return null;

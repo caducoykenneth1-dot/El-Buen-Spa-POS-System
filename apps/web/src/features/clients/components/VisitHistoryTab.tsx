@@ -97,7 +97,7 @@ export function VisitHistoryTab({ clientId, appointments, orders }: VisitHistory
       style: 'currency',
       currency: 'PHP',
       minimumFractionDigits: 0,
-    }).format(amount);
+    }).format(amount / 100);
   };
 
   const getPrimaryService = (appointment: Appointment) => {

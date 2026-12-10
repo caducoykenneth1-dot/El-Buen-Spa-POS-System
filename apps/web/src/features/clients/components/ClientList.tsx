@@ -1,9 +1,11 @@
 import { useState, useMemo } from 'react';
-import { Search, Filter, ChevronDown, ChevronUp, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
+import { Search, Filter, ChevronDown, ChevronUp, AlertCircle, CheckCircle } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardContent } from '../../../components/ui/Card';
+import { Skeleton } from '../../../components/ui/Skeleton';
+import { SkeletonRows } from '../../../components/ui/Skeleton';
 import type { Client, ClientQueryParams, PackageStatus } from '../types';
 import { useClients } from '../hooks/useClients';
 import { clsx } from 'clsx';
@@ -87,8 +89,12 @@ export function ClientList({ onClientClick, onAddClient }: ClientListProps) {
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-12 flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
+        <CardContent className="space-y-5 py-6">
+          <div className="flex gap-3">
+            <div className="h-10 flex-1 animate-pulse rounded-md bg-neutral-200/80" />
+            <div className="h-10 w-24 animate-pulse rounded-md bg-neutral-200/80" />
+          </div>
+          <SkeletonRows rows={6} />
         </CardContent>
       </Card>
     );
@@ -235,9 +241,8 @@ export function ClientList({ onClientClick, onAddClient }: ClientListProps) {
                   <tr>
                     <td colSpan={9} className="px-6 py-12 text-center text-neutral-500">
                       {isFetching ? (
-                        <div className="flex items-center justify-center gap-2">
-                          <Loader2 className="h-5 w-5 animate-spin" />
-                          Loading...
+                        <div className="space-y-3 px-6" role="status" aria-label="Loading clients">
+                          {[0, 1, 2].map(i => <Skeleton key={i} className="h-8 w-full" />)}
                         </div>
                       ) : (
                         'No clients found'

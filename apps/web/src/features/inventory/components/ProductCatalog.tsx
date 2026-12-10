@@ -4,6 +4,7 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardContent } from '../../../components/ui/Card';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { ProductFormModal } from './ProductFormModal';
 import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct } from '../hooks/useInventory';
 import type { Product, ProductFormData } from '../types';
@@ -76,10 +77,10 @@ export function ProductCatalog({ branchId }: ProductCatalogProps) {
 
   if (isLoading) {
     return (
-      <Card>
-        <CardContent className="py-12 text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-2 text-neutral-500">Loading products...</p>
+      <Card role="status" aria-label="Loading products">
+        <CardContent className="space-y-5 py-6">
+          <div className="flex justify-between gap-4"><Skeleton className="h-9 w-48" /><Skeleton className="h-9 w-28" /></div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
         </CardContent>
       </Card>
     );

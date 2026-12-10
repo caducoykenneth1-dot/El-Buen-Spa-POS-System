@@ -9,6 +9,8 @@ import {
   BarChart,
   Activity,
   Receipt,
+  CalendarCheck,
+  Briefcase,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
@@ -29,6 +31,8 @@ const icons = {
   BarChart,
   Activity,
   Receipt,
+  CalendarCheck,
+  Briefcase,
 };
 
 interface SidebarProps {
