@@ -1,0 +1,50 @@
+{
+  "brand": "El Buen Spa",
+  "tagline": "Massage & Wellness Center",
+  "brief": "A full-service massage and wellness center POS system. The brand should feel calm, expert, warm, and premium — the opposite of clinical/medical.",
+  "adjectives": [
+    "calm",
+    "expert",
+    "warm",
+    "premium"
+  ],
+  "criteria": "Success: distinct from generic spa clichés (lotus, leaves, water drops), recognizable at 16px, works in one color (#1a1020), feels caring and professional.",
+  "industry": "wellness",
+  "nav": [
+    "Services",
+    "Book",
+    "About"
+  ],
+  "brand_color": "#1a1020",
+  "greyscale": true,
+  "designer": "Logo Design Skill",
+  "round": 1,
+  "concepts": [
+    {
+      "name": "Unified Lockmark",
+      "symbol": "logo-final-symbol.svg",
+      "lockup": "logo-final-horizontal.svg",
+      "idea": "The U in BUEN becomes hands/cradle — the essence of massage care made visible in the name itself.",
+      "rationale": [
+        "Symbol is inseparable from the name — true ownership",
+        "Hands/cradle reads at 16px and scales to building signage",
+        "Owns 'care' in a category full of lotus leaves and water drops",
+        "Works as standalone icon (favicon, app, merchandise)"
+      ]
+    }
+  ],
+  "recommendation": "Unified Lockmark — the only concept where symbol and wordmark are one, giving a distinctive ownable mark that embodies the service.",
+  "next_steps": [
+    "Finalize color palette (mono + reversed)",
+    "Export web icons (favicon.ico, app icons, web manifest)",
+    "Create one-page usage guidelines"
+  ],
+  "mockups": [
+    "storefront",
+    "uniform",
+    "payment-card",
+    "readme",
+    "terminal",
+    "signage"
+  ]
+}

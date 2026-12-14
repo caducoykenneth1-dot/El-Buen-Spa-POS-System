@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      TRUST_PROXY_HOPS: 1
+
+  web:
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - ${TLS_CERTS_DIR:?Set TLS_CERTS_DIR to a directory containing fullchain.pem and privkey.pem}:/etc/nginx/certs:ro

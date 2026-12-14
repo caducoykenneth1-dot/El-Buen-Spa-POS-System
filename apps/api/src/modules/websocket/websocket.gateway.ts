@@ -96,7 +96,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
       // Verify JWT token
       const payload = this.jwtService.verify(token, {
-        secret: this.configService.get<string>('JWT_SECRET') || 'default_secret',
+        secret: this.configService.getOrThrow<string>('JWT_SECRET'),
       });
 
       // Attach user to socket
@@ -111,14 +111,15 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
       client.join(`branch:${client.user.branchId}`);
 
       // Join role-specific rooms
-      if (client.user.roles.includes('OWNER') || client.user.roles.includes('MANAGER')) {
-        client.join('role:management');
+      const roles = client.user.roles.map((role) => role.toLowerCase());
+      if (roles.some((role) => ['owner', 'admin', 'manager'].includes(role))) {
+        client.join(this.roleRoom(client.user.branchId, 'management'));
       }
-      if (client.user.roles.includes('RECEPTIONIST') || client.user.roles.includes('FRONT_DESK')) {
-        client.join('role:reception');
+      if (roles.some((role) => ['receptionist', 'front_desk'].includes(role))) {
+        client.join(this.roleRoom(client.user.branchId, 'reception'));
       }
-      if (client.user.roles.includes('THERAPIST')) {
-        client.join('role:therapist');
+      if (roles.includes('therapist')) {
+        client.join(this.roleRoom(client.user.branchId, 'therapist'));
       }
 
       // Track connected client
@@ -148,44 +149,32 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
   @SubscribeMessage('subscribe:therapists')
   handleSubscribeTherapists(@ConnectedSocket() client: AuthenticatedSocket) {
-    if (!client.user) return { error: 'Not authenticated' };
-    client.join('therapists');
-    return { success: true, message: 'Subscribed to therapist updates' };
+    return this.subscribeToChannel(client, 'therapists', ['receptionist', 'manager', 'therapist'], 'Subscribed to therapist updates');
   }
 
   @SubscribeMessage('subscribe:appointments')
   handleSubscribeAppointments(@ConnectedSocket() client: AuthenticatedSocket) {
-    if (!client.user) return { error: 'Not authenticated' };
-    client.join('appointments');
-    return { success: true, message: 'Subscribed to appointment updates' };
+    return this.subscribeToChannel(client, 'appointments', ['receptionist', 'manager', 'therapist'], 'Subscribed to appointment updates');
   }
 
   @SubscribeMessage('subscribe:rotation')
   handleSubscribeRotation(@ConnectedSocket() client: AuthenticatedSocket) {
-    if (!client.user) return { error: 'Not authenticated' };
-    client.join('rotation');
-    return { success: true, message: 'Subscribed to rotation queue updates' };
+    return this.subscribeToChannel(client, 'rotation', ['receptionist', 'manager', 'therapist'], 'Subscribed to rotation queue updates');
   }
 
   @SubscribeMessage('subscribe:cash-session')
   handleSubscribeCashSession(@ConnectedSocket() client: AuthenticatedSocket) {
-    if (!client.user) return { error: 'Not authenticated' };
-    client.join('cash-session');
-    return { success: true, message: 'Subscribed to cash session updates' };
+    return this.subscribeToChannel(client, 'cash-session', ['receptionist', 'manager'], 'Subscribed to cash session updates');
   }
 
   @SubscribeMessage('subscribe:pos')
   handleSubscribePOS(@ConnectedSocket() client: AuthenticatedSocket) {
-    if (!client.user) return { error: 'Not authenticated' };
-    client.join('pos');
-    return { success: true, message: 'Subscribed to POS updates' };
+    return this.subscribeToChannel(client, 'pos', ['receptionist', 'manager'], 'Subscribed to POS updates');
   }
 
   @SubscribeMessage('subscribe:inventory')
   handleSubscribeInventory(@ConnectedSocket() client: AuthenticatedSocket) {
-    if (!client.user) return { error: 'Not authenticated' };
-    client.join('inventory');
-    return { success: true, message: 'Subscribed to inventory updates' };
+    return this.subscribeToChannel(client, 'inventory', ['receptionist', 'manager'], 'Subscribed to inventory updates');
   }
 
   @SubscribeMessage('ping')
@@ -198,12 +187,41 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
     this.server.to(`branch:${branchId}`).emit(event, data);
   }
 
-  emitToRole(role: string, event: string, data: any) {
-    this.server.to(`role:${role}`).emit(event, data);
+  emitToRole(branchId: string, role: string, event: string, data: any) {
+    this.server.to(this.roleRoom(branchId, role)).emit(event, data);
   }
 
-  emitToRoom(room: string, event: string, data: any) {
-    this.server.to(room).emit(event, data);
+  emitToRoom(branchId: string, room: string, event: string, data: any) {
+    this.server.to(this.channelRoom(branchId, room)).emit(event, data);
+  }
+
+  private roleRoom(branchId: string, role: string) {
+    return `branch:${branchId}:role:${role}`;
+  }
+
+  private channelRoom(branchId: string, channel: string) {
+    return `branch:${branchId}:channel:${channel}`;
+  }
+
+  private subscribeToChannel(
+    client: AuthenticatedSocket,
+    channel: string,
+    allowedRoles: string[],
+    message: string,
+  ) {
+    if (!client.user) return { error: 'Not authenticated' };
+    if (!this.hasAnyRole(client, allowedRoles)) return { error: 'Forbidden' };
+    client.join(this.channelRoom(client.user.branchId, channel));
+    return { success: true, message };
+  }
+
+  private hasAnyRole(client: AuthenticatedSocket, allowedRoles: string[]) {
+    const roles = new Set((client.user?.roles ?? []).map((role) => role.toLowerCase()));
+    return allowedRoles.some((role) => {
+      if (role === 'manager') return ['manager', 'owner', 'admin'].some((candidate) => roles.has(candidate));
+      if (role === 'receptionist') return ['receptionist', 'front_desk'].some((candidate) => roles.has(candidate));
+      return roles.has(role);
+    });
   }
 
   // Therapist events
@@ -214,124 +232,110 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
     timeOut?: string | null;
   }) {
     this.emitToBranch(branchId, 'therapist:status', data);
-    this.emitToRoom('therapists', 'therapist:status', data);
-    this.emitToRole('reception', 'therapist:status', data);
-    this.emitToRole('management', 'therapist:status', data);
+    this.emitToRoom(branchId, 'therapists', 'therapist:status', data);
+    this.emitToRole(branchId, 'reception', 'therapist:status', data);
+    this.emitToRole(branchId, 'management', 'therapist:status', data);
   }
 
   emitTherapistCheckedIn(branchId: string, data: { staffId: string; employeeCode: string; fullName: string }) {
     this.emitToBranch(branchId, 'therapist:checked-in', data);
-    this.emitToRoom('therapists', 'therapist:checked-in', data);
-    this.emitToRole('reception', 'therapist:checked-in', data);
+    this.emitToRoom(branchId, 'therapists', 'therapist:checked-in', data);
+    this.emitToRole(branchId, 'reception', 'therapist:checked-in', data);
   }
 
   emitTherapistCheckedOut(branchId: string, data: { staffId: string }) {
     this.emitToBranch(branchId, 'therapist:checked-out', data);
-    this.emitToRoom('therapists', 'therapist:checked-out', data);
-    this.emitToRole('reception', 'therapist:checked-out', data);
+    this.emitToRoom(branchId, 'therapists', 'therapist:checked-out', data);
+    this.emitToRole(branchId, 'reception', 'therapist:checked-out', data);
   }
 
   // Rotation queue events
   emitRotationUpdated(branchId: string, therapists: Array<{ id: string; rotationPosition: number; fullName: string }>) {
     this.emitToBranch(branchId, 'rotation:updated', { therapists });
-    this.emitToRoom('rotation', 'rotation:updated', { therapists });
-    this.emitToRole('reception', 'rotation:updated', { therapists });
+    this.emitToRoom(branchId, 'rotation', 'rotation:updated', { therapists });
+    this.emitToRole(branchId, 'reception', 'rotation:updated', { therapists });
   }
 
   emitRotationNextChanged(branchId: string, nextTherapistId: string, nextTherapistName: string) {
     this.emitToBranch(branchId, 'rotation:next-changed', { nextTherapistId, nextTherapistName });
-    this.emitToRoom('rotation', 'rotation:next-changed', { nextTherapistId, nextTherapistName });
-    this.emitToRole('reception', 'rotation:next-changed', { nextTherapistId, nextTherapistName });
+    this.emitToRoom(branchId, 'rotation', 'rotation:next-changed', { nextTherapistId, nextTherapistName });
+    this.emitToRole(branchId, 'reception', 'rotation:next-changed', { nextTherapistId, nextTherapistName });
   }
 
   // Appointment events
   emitAppointmentStatus(branchId: string, data: { appointmentId: string; status: string; therapistId?: string; roomId?: string | null }) {
-    this.emitToBranch(branchId, 'appointment:status', data);
-    this.emitToRoom('appointments', 'appointment:status', data);
-    this.emitToRole('reception', 'appointment:status', data);
-    this.emitToRole('therapist', 'appointment:status', data);
+    this.emitToRoom(branchId, 'appointments', 'appointment:status', data);
+    this.emitToRole(branchId, 'reception', 'appointment:status', data);
+    this.emitToRole(branchId, 'therapist', 'appointment:status', data);
   }
 
   emitAppointmentCreated(branchId: string, appointment: any) {
-    this.emitToBranch(branchId, 'appointment:created', { appointment });
-    this.emitToRoom('appointments', 'appointment:created', { appointment });
-    this.emitToRole('reception', 'appointment:created', { appointment });
-    this.emitToRole('therapist', 'appointment:created', { appointment });
+    this.emitToRoom(branchId, 'appointments', 'appointment:created', { appointment });
+    this.emitToRole(branchId, 'reception', 'appointment:created', { appointment });
+    this.emitToRole(branchId, 'therapist', 'appointment:created', { appointment });
   }
 
   emitAppointmentUpdated(branchId: string, appointment: any) {
-    this.emitToBranch(branchId, 'appointment:updated', { appointment });
-    this.emitToRoom('appointments', 'appointment:updated', { appointment });
-    this.emitToRole('reception', 'appointment:updated', { appointment });
-    this.emitToRole('therapist', 'appointment:updated', { appointment });
+    this.emitToRoom(branchId, 'appointments', 'appointment:updated', { appointment });
+    this.emitToRole(branchId, 'reception', 'appointment:updated', { appointment });
+    this.emitToRole(branchId, 'therapist', 'appointment:updated', { appointment });
   }
 
   emitAppointmentDeleted(branchId: string, appointmentId: string) {
-    this.emitToBranch(branchId, 'appointment:deleted', { appointmentId });
-    this.emitToRoom('appointments', 'appointment:deleted', { appointmentId });
-    this.emitToRole('reception', 'appointment:deleted', { appointmentId });
+    this.emitToRoom(branchId, 'appointments', 'appointment:deleted', { appointmentId });
+    this.emitToRole(branchId, 'reception', 'appointment:deleted', { appointmentId });
   }
 
   // Cash session events
   emitCashSessionOpened(branchId: string, session: any) {
-    this.emitToBranch(branchId, 'cashSession:opened', { session });
-    this.emitToRoom('cash-session', 'cashSession:opened', { session });
-    this.emitToRole('management', 'cashSession:opened', { session });
+    this.emitToRoom(branchId, 'cash-session', 'cashSession:opened', { session });
+    this.emitToRole(branchId, 'management', 'cashSession:opened', { session });
   }
 
   emitCashSessionClosed(branchId: string, session: any) {
-    this.emitToBranch(branchId, 'cashSession:closed', { session });
-    this.emitToRoom('cash-session', 'cashSession:closed', { session });
-    this.emitToRole('management', 'cashSession:closed', { session });
+    this.emitToRoom(branchId, 'cash-session', 'cashSession:closed', { session });
+    this.emitToRole(branchId, 'management', 'cashSession:closed', { session });
   }
 
   emitCashSessionMovement(branchId: string, movement: any) {
-    this.emitToBranch(branchId, 'cashSession:movement', { movement });
-    this.emitToRoom('cash-session', 'cashSession:movement', { movement });
-    this.emitToRole('management', 'cashSession:movement', { movement });
+    this.emitToRoom(branchId, 'cash-session', 'cashSession:movement', { movement });
+    this.emitToRole(branchId, 'management', 'cashSession:movement', { movement });
   }
 
   // POS/Order events
   emitOrderCreated(branchId: string, order: any) {
-    this.emitToBranch(branchId, 'order:created', { order });
-    this.emitToRoom('pos', 'order:created', { order });
-    this.emitToRole('reception', 'order:created', { order });
-    this.emitToRole('management', 'order:created', { order });
+    this.emitToRoom(branchId, 'pos', 'order:created', { order });
+    this.emitToRole(branchId, 'reception', 'order:created', { order });
+    this.emitToRole(branchId, 'management', 'order:created', { order });
   }
 
   emitOrderPaid(branchId: string, orderId: string, amount: number, method: string) {
-    this.emitToBranch(branchId, 'order:paid', { orderId, amount, method });
-    this.emitToRoom('pos', 'order:paid', { orderId, amount, method });
-    this.emitToRole('management', 'order:paid', { orderId, amount, method });
+    this.emitToRoom(branchId, 'pos', 'order:paid', { orderId, amount, method });
+    this.emitToRole(branchId, 'management', 'order:paid', { orderId, amount, method });
   }
 
   // Expense events
   emitExpenseCreated(branchId: string, expense: any) {
-    this.emitToBranch(branchId, 'expense:created', { expense });
-    this.emitToRole('management', 'expense:created', { expense });
+    this.emitToRole(branchId, 'management', 'expense:created', { expense });
   }
 
   emitExpenseUpdated(branchId: string, expense: any) {
-    this.emitToBranch(branchId, 'expense:updated', { expense });
-    this.emitToRole('management', 'expense:updated', { expense });
+    this.emitToRole(branchId, 'management', 'expense:updated', { expense });
   }
 
   emitExpenseDeleted(branchId: string, expenseId: string) {
-    this.emitToBranch(branchId, 'expense:deleted', { expenseId });
-    this.emitToRole('management', 'expense:deleted', { expenseId });
+    this.emitToRole(branchId, 'management', 'expense:deleted', { expenseId });
   }
 
   // Inventory events
   emitStockUpdated(branchId: string, data: { productId: string; quantity: number; movementType: string }) {
-    this.emitToBranch(branchId, 'stock:updated', data);
-    this.emitToRoom('inventory', 'stock:updated', data);
-    this.emitToRole('management', 'stock:updated', data);
+    this.emitToRoom(branchId, 'inventory', 'stock:updated', data);
+    this.emitToRole(branchId, 'management', 'stock:updated', data);
   }
 
   emitStockLow(branchId: string, data: { productId: string; productName: string; currentStock: number; minLevel: number }) {
-    this.emitToBranch(branchId, 'stock:low', data);
-    this.emitToRoom('inventory', 'stock:low', data);
-    this.emitToRole('management', 'stock:low', data);
+    this.emitToRoom(branchId, 'inventory', 'stock:low', data);
+    this.emitToRole(branchId, 'management', 'stock:low', data);
   }
 
   // System notifications

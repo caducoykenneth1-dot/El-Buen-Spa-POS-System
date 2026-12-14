@@ -121,9 +121,11 @@ export class TherapistProfileService {
   }
 
   async getAttendance(branchId: string, staffId: string, range: DateRange) {
+    await this.assertStaffInBranch(branchId, staffId);
     const records = await this.prisma.attendance.findMany({
       where: {
         staffId,
+        staff: { branchId },
         date: { gte: range.from, lte: range.to },
       },
       orderBy: { date: 'desc' },
@@ -151,9 +153,11 @@ export class TherapistProfileService {
   }
 
   async getIncidents(branchId: string, staffId: string, range: DateRange) {
+    await this.assertStaffInBranch(branchId, staffId);
     const records = await this.prisma.workplaceIncident.findMany({
       where: {
         staffId,
+        branchId,
         date: { gte: range.from, lte: range.to },
       },
       include: { createdBy: { select: { fullName: true } } },
@@ -170,9 +174,11 @@ export class TherapistProfileService {
   }
 
   async getSessions(branchId: string, staffId: string, range: DateRange) {
+    await this.assertStaffInBranch(branchId, staffId);
     const records = await this.prisma.session.findMany({
       where: {
         staffId,
+        branchId,
         startTime: { gte: range.from, lte: range.to },
       },
       include: {
@@ -203,9 +209,11 @@ export class TherapistProfileService {
   }
 
   async getCommissions(branchId: string, staffId: string, range: DateRange) {
+    await this.assertStaffInBranch(branchId, staffId);
     const records = await this.prisma.commissionEntry.findMany({
       where: {
         staffId,
+        staff: { branchId },
         calculatedAt: { gte: range.from, lte: range.to },
       },
       include: {
@@ -229,8 +237,10 @@ export class TherapistProfileService {
   }
 
   async getAppointments(branchId: string, staffId: string, range: DateRange) {
+    await this.assertStaffInBranch(branchId, staffId);
     const records = await this.prisma.appointment.findMany({
       where: {
+        branchId,
         staff: { some: { staffId } },
         startTime: { gte: range.from, lte: range.to },
       },
@@ -250,24 +260,25 @@ export class TherapistProfileService {
   }
 
   async calculatePerformance(branchId: string, staffId: string, current: DateRange, previous: DateRange) {
+    await this.assertStaffInBranch(branchId, staffId);
     const [currentSessions, prevSessions, currentRevenue, prevRevenue] = await Promise.all([
       this.prisma.session.count({
-        where: { staffId, startTime: { gte: current.from, lte: current.to }, status: 'COMPLETED' },
+        where: { staffId, branchId, startTime: { gte: current.from, lte: current.to }, status: 'COMPLETED' },
       }),
       this.prisma.session.count({
-        where: { staffId, startTime: { gte: previous.from, lte: previous.to }, status: 'COMPLETED' },
+        where: { staffId, branchId, startTime: { gte: previous.from, lte: previous.to }, status: 'COMPLETED' },
       }),
       this.calculateRevenue(branchId, staffId, current),
       this.calculateRevenue(branchId, staffId, previous),
     ]);
 
     const currentCommissions = await this.prisma.commissionEntry.aggregate({
-      where: { staffId, calculatedAt: { gte: current.from, lte: current.to }, status: { in: ['APPROVED', 'PAID'] } },
+      where: { staffId, staff: { branchId }, calculatedAt: { gte: current.from, lte: current.to }, status: { in: ['APPROVED', 'PAID'] } },
       _sum: { amount: true },
     });
 
     const prevCommissions = await this.prisma.commissionEntry.aggregate({
-      where: { staffId, calculatedAt: { gte: previous.from, lte: previous.to }, status: { in: ['APPROVED', 'PAID'] } },
+      where: { staffId, staff: { branchId }, calculatedAt: { gte: previous.from, lte: previous.to }, status: { in: ['APPROVED', 'PAID'] } },
       _sum: { amount: true },
     });
 
@@ -293,8 +304,9 @@ export class TherapistProfileService {
   }
 
   async getIncidentsList(branchId: string, staffId: string) {
+    await this.assertStaffInBranch(branchId, staffId);
     return this.prisma.workplaceIncident.findMany({
-      where: { staffId },
+      where: { staffId, branchId },
       include: { createdBy: { select: { fullName: true } } },
       orderBy: { date: 'desc' },
     });
@@ -409,6 +421,7 @@ export class TherapistProfileService {
   }
 
   async setTherapistCommissionOverride(branchId: string, data: { staffId: string; rate: number; effectiveFrom?: string; effectiveTo?: string }) {
+    await this.assertStaffInBranch(branchId, data.staffId);
     // Create or update a commission rule specific to this therapist
     const rules = await this.prisma.commissionRule.findMany({ where: { branchId } });
     const therapistRuleId = `therapist-${data.staffId}`;
@@ -438,5 +451,13 @@ export class TherapistProfileService {
         isActive: true,
       },
     });
+  }
+
+  private async assertStaffInBranch(branchId: string, staffId: string) {
+    const staff = await this.prisma.staff.findFirst({
+      where: { id: staffId, branchId },
+      select: { id: true },
+    });
+    if (!staff) throw new NotFoundException('Therapist not found');
   }
 }

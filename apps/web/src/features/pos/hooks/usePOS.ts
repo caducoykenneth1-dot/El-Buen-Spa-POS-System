@@ -16,8 +16,9 @@ export interface Product {
   unit: string;
   basePrice: number;
   taxRate: number;
-  stockQuantity: number;
+  stockQuantity?: number;
   minStockLevel: number;
+  trackStock: boolean;
   isActive: boolean;
   isRetail: boolean;
   createdAt: string;

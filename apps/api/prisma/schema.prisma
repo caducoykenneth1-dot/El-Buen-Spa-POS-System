@@ -219,6 +219,7 @@ model Branch {
   rotationRule RotationRule?
   sessions  Session[]
   workplaceIncidents WorkplaceIncident[]
+  refreshSessions RefreshSession[]
 
   @@index([isActive])
 }
@@ -248,6 +249,7 @@ model User {
   paidPayrollCutoffs PayrollCutoff[] @relation("PayrollCutoffPaidBy")
   createdIncidents WorkplaceIncident[] @relation("createdBy")
   createdExpenses Expense[] @relation("createdBy")
+  refreshSessions RefreshSession[]
 
   @@index([branchId])
   @@index([email])
@@ -1020,5 +1022,39 @@ model IdempotencyKey {
   createdAt DateTime @default(now())
   expiresAt DateTime
 
+  @@index([expiresAt])
+}
+
+model RefreshSession {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  tokenHash String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model AuthRateLimitBucket {
+  id              String   @id @default(cuid())
+  scope           String   @db.VarChar(64)
+  subjectHash     String   @db.Char(64)
+  attempts        Int      @default(0)
+  windowStartedAt DateTime
+  windowExpiresAt DateTime
+  lockedUntil     DateTime?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([scope, subjectHash])
   @@index([expiresAt])
 }

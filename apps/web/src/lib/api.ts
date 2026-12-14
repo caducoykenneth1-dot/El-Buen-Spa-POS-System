@@ -2,7 +2,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../stores/authStore';
 import { addToQueue } from './syncQueue';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_URL = import.meta.env.VITE_API_URL ?? '';
 
 export const api = axios.create({
   baseURL: `${API_URL}/api`,
@@ -38,7 +38,12 @@ api.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     if (error.response?.status === 403 && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('api-forbidden'));
+      window.dispatchEvent(new CustomEvent('api-forbidden', {
+        detail: {
+          method: originalRequest.method,
+          url: originalRequest.url,
+        },
+      }));
     }
 
     if (error.response?.status === 401 && !originalRequest._retry) {
@@ -62,8 +67,7 @@ api.interceptors.response.use(
 
         const response = await axios.post(
           `${API_URL}/api/auth/refresh`,
-          {},
-          { headers: { Authorization: `Bearer ${refreshToken}` } }
+          { refreshToken }
         );
 
         const { accessToken, refreshToken: newRefreshToken } = response.data;
@@ -78,7 +82,9 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (err) {
         processQueue(err, null);
-        useAuthStore.getState().logout();
+        await useAuthStore.getState().logout().catch((cleanupError) => {
+          console.error('Failed to clear private local data after session expiry', cleanupError);
+        });
         return Promise.reject(err);
       } finally {
         isRefreshing = false;

@@ -1,11 +1,12 @@
-import { useState, useMemo } from 'react';
-import { Search, Filter, Package, Scissors, Sparkles, ShoppingBag, RefreshCw } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { Search, Package, Scissors, Sparkles, ShoppingBag, RefreshCw, Star } from 'lucide-react';
 import { useServices, useProducts } from '../hooks/usePOS';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Badge } from '../../../components/ui/Badge';
 import { Card } from '../../../components/ui/Card';
 import { clsx } from 'clsx';
+import { useAuthStore } from '../../../stores/authStore';
 import type { Service } from '../../calendar/types';
 import type { Product } from '../hooks/usePOS';
 
@@ -38,25 +39,36 @@ const categoryColors: Record<string, string> = {
 interface ServiceCardProps {
   service: Service;
   onAddService: (service: Service, variantId?: string) => void;
-  showVariants: string | null;
-  setShowVariants: (id: string | null) => void;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
   viewMode: 'grid' | 'list';
 }
 
-function ServiceCard({ service, onAddService, showVariants, setShowVariants, viewMode }: ServiceCardProps) {
+function FavoriteToggle({ name, isFavorite, onToggle }: { name: string; isFavorite: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="absolute right-2 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white text-amber-500 shadow-sm hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
+      aria-label={`${isFavorite ? 'Remove' : 'Add'} ${name} ${isFavorite ? 'from' : 'to'} favorites`}
+      aria-pressed={isFavorite}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle();
+      }}
+    >
+      <Star className="h-5 w-5" fill={isFavorite ? 'currentColor' : 'none'} />
+    </button>
+  );
+}
+
+function ServiceCard({ service, onAddService, isFavorite, onToggleFavorite, viewMode }: ServiceCardProps) {
   const primaryVariant = service.variants?.[0];
   const hasVariants = service.variants && service.variants.length > 1;
   const Icon = categoryIcons[service.category] || categoryIcons.Default;
   const badgeColor = categoryColors[service.category] || categoryColors.Default;
-  const isExpanded = showVariants === service.id;
 
   const handleClick = () => {
-    if (hasVariants && !isExpanded) {
-      setShowVariants(service.id);
-    } else {
-      onAddService(service, primaryVariant?.id);
-      setShowVariants(null);
-    }
+    onAddService(service, primaryVariant?.id);
   };
 
   const renderMainContent = () => (
@@ -92,70 +104,60 @@ function ServiceCard({ service, onAddService, showVariants, setShowVariants, vie
     </div>
   );
 
-  const renderVariants = () => (
-    <div className="border-t border-neutral-200 p-3 bg-neutral-50">
-      <p className="text-xs font-medium text-neutral-700 mb-2">Select variant:</p>
-      <div className="flex flex-wrap gap-2">
-        {service.variants.map((variant: any) => (
-          <Button
-            key={variant.id}
-            variant="secondary"
-            size="sm"
-            className="flex-1 min-w-[120px] justify-start text-left"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddService(service, variant.id);
-              setShowVariants(null);
-            }}
-          >
-            <span className="truncate">{variant.name}</span>
-            <span className="text-xs text-neutral-500 ml-2">
-              {variant.durationMin}min • ₱{(variant.price / 100).toLocaleString()}
-            </span>
-          </Button>
-        ))}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowVariants(null);
-          }}
-        >
-          Cancel
-        </Button>
-      </div>
-    </div>
-  );
-
   return (
     <Card
       key={service.id}
       className={clsx(
-        'flex flex-col h-full transition-all duration-200 hover:shadow-md',
+        'relative flex flex-col h-full transition-all duration-200 hover:shadow-md',
         viewMode === 'list' ? 'flex-row items-center' : ''
       )}
       onClick={handleClick}
     >
+      <FavoriteToggle name={service.name} isFavorite={isFavorite} onToggle={onToggleFavorite} />
       {renderMainContent()}
-      {hasVariants && isExpanded && renderVariants()}
+      {hasVariants && (
+        <div className="border-t border-neutral-200 p-3 bg-neutral-50">
+          <p className="text-xs font-medium text-neutral-700 mb-2">Choose a duration:</p>
+          <div className="flex flex-wrap gap-2">
+            {service.variants.map((variant) => (
+              <Button
+                key={variant.id}
+                variant="secondary"
+                size="sm"
+                className="min-w-[8rem] justify-center text-left"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAddService(service, variant.id);
+                }}
+              >
+                <span className="truncate">{variant.name}</span>
+                <span className="text-xs text-neutral-500">
+                  {variant.durationMin}min · ₱{(variant.price / 100).toLocaleString()}
+                </span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
 
 interface ProductCardProps {
-  product: any;
-  onAddProduct: (product: any, variantId?: string) => void;
+  product: Product;
+  onAddProduct: (product: Product, variantId?: string) => void;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
   showVariants: string | null;
   setShowVariants: (id: string | null) => void;
   viewMode: 'grid' | 'list';
 }
 
-function ProductCard({ product, onAddProduct, showVariants, setShowVariants, viewMode }: ProductCardProps) {
+function ProductCard({ product, onAddProduct, isFavorite, onToggleFavorite, showVariants, setShowVariants, viewMode }: ProductCardProps) {
   const primaryVariant = product.variants?.[0];
   const hasVariants = product.variants && product.variants.length > 1;
-  const isLowStock = product.stockQuantity !== undefined && product.stockQuantity <= product.minStockLevel;
-  const isOutOfStock = product.stockQuantity === 0;
+  const isLowStock = product.trackStock && product.stockQuantity !== undefined && product.stockQuantity <= product.minStockLevel;
+  const isOutOfStock = product.trackStock && product.stockQuantity === 0;
   const Icon = categoryIcons[product.category] || categoryIcons.Default;
   const badgeColor = categoryColors[product.category] || categoryColors.Default;
   const isExpanded = showVariants === product.id;
@@ -215,7 +217,7 @@ function ProductCard({ product, onAddProduct, showVariants, setShowVariants, vie
     <div className="border-t border-neutral-200 p-3 bg-neutral-50">
       <p className="text-xs font-medium text-neutral-700 mb-2">Select variant:</p>
       <div className="flex flex-wrap gap-2">
-        {product.variants.map((variant: any) => (
+        {product.variants?.map((variant) => (
           <Button
             key={variant.id}
             variant="secondary"
@@ -253,12 +255,13 @@ function ProductCard({ product, onAddProduct, showVariants, setShowVariants, vie
     <Card
       key={product.id}
       className={clsx(
-        'flex flex-col h-full transition-all duration-200 hover:shadow-md',
+        'relative flex flex-col h-full transition-all duration-200 hover:shadow-md',
         isOutOfStock ? 'opacity-50' : '',
         viewMode === 'list' ? 'flex-row items-center' : ''
       )}
       onClick={handleClick}
     >
+      <FavoriteToggle name={product.name} isFavorite={isFavorite} onToggle={onToggleFavorite} />
       {renderMainContent()}
       {hasVariants && isExpanded && !isOutOfStock && renderVariants()}
     </Card>
@@ -270,6 +273,36 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showVariants, setShowVariants] = useState<string | null>(null);
+  const [favoriteKeys, setFavoriteKeys] = useState<string[]>([]);
+  const [favoritesError, setFavoritesError] = useState<string | null>(null);
+  const userId = useAuthStore((state) => state.user?.id);
+  const favoritesStorageKey = userId ? `spa-pos-favorites-${userId}` : undefined;
+
+  useEffect(() => {
+    if (!favoritesStorageKey) {
+      setFavoriteKeys([]);
+      return;
+    }
+
+    try {
+      const savedFavorites = window.localStorage.getItem(favoritesStorageKey);
+      if (savedFavorites === null) {
+        setFavoriteKeys([]);
+        setFavoritesError(null);
+        return;
+      }
+
+      const parsedFavorites: unknown = JSON.parse(savedFavorites);
+      if (!Array.isArray(parsedFavorites) || parsedFavorites.some((key) => typeof key !== 'string')) {
+        throw new Error('Saved favorites have an invalid format');
+      }
+      setFavoriteKeys(parsedFavorites);
+      setFavoritesError(null);
+    } catch (error) {
+      console.error('Failed to load POS favorites:', error);
+      setFavoritesError('Saved favorites could not be loaded.');
+    }
+  }, [favoritesStorageKey]);
 
   const {
     data: services,
@@ -319,6 +352,47 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
     });
   }, [productsList, search, selectedCategory]);
 
+  const favoriteItems = useMemo(() => [
+    ...servicesList
+      .filter((service) => favoriteKeys.includes(`service:${service.id}`))
+      .map((service) => ({
+        key: `service:${service.id}`,
+        name: service.name,
+        price: service.variants?.[0]?.price ?? service.basePrice,
+        type: 'service' as const,
+        item: service,
+      })),
+    ...productsList
+      .filter((product) => favoriteKeys.includes(`product:${product.id}`))
+      .map((product) => ({
+        key: `product:${product.id}`,
+        name: product.name,
+        price: product.variants?.[0]?.price ?? product.basePrice,
+        type: 'product' as const,
+        item: product,
+      })),
+  ], [servicesList, productsList, favoriteKeys]);
+
+  const toggleFavorite = (key: string) => {
+    const nextFavorites = favoriteKeys.includes(key)
+      ? favoriteKeys.filter((favoriteKey) => favoriteKey !== key)
+      : [...favoriteKeys, key];
+    setFavoriteKeys(nextFavorites);
+
+    if (!favoritesStorageKey) {
+      setFavoritesError('Favorites are not saved because no account is active.');
+      return;
+    }
+
+    try {
+      window.localStorage.setItem(favoritesStorageKey, JSON.stringify(nextFavorites));
+      setFavoritesError(null);
+    } catch (error) {
+      console.error('Failed to save POS favorites:', error);
+      setFavoritesError('Favorites could not be saved on this device.');
+    }
+  };
+
   if (servicesLoading || productsLoading) {
     return (
       <div className={clsx('flex-1 overflow-y-auto p-4 space-y-4', className)}>
@@ -355,19 +429,6 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative">
-            <Filter className="h-4 w-4 text-neutral-400 absolute left-2 top-1/2 -translate-y-1/2" />
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="pl-9 pr-8 py-2 border border-neutral-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 appearance-none bg-white"
-            >
-              {allCategories.map(cat => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-          </div>
-
           <div className="flex items-center gap-1 bg-neutral-100 rounded-lg p-1">
             <Button
               variant={viewMode === 'grid' ? 'primary' : 'secondary'}
@@ -398,8 +459,62 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
         </div>
       </div>
 
+      <div className="border-b border-neutral-200 bg-white px-4 py-3">
+        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Catalog categories">
+          {allCategories.map((category) => (
+            <Button
+              key={category}
+              variant={selectedCategory === category ? 'primary' : 'secondary'}
+              size="sm"
+              className="shrink-0 whitespace-nowrap"
+              aria-pressed={selectedCategory === category}
+              onClick={() => setSelectedCategory(category)}
+            >
+              {category}
+            </Button>
+          ))}
+        </div>
+      </div>
+
       {/* Catalog Grid */}
       <div className="flex-1 overflow-y-auto p-4">
+        {favoritesError && (
+          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="status">
+            {favoritesError}
+          </div>
+        )}
+        <section className="mb-6" aria-label="Favorite services and products">
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-neutral-500">
+            <Star className="h-4 w-4 text-amber-500" />
+            Favorites
+          </h3>
+          {favoriteItems.length > 0 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {favoriteItems.map((favorite) => (
+                <Button
+                  key={favorite.key}
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => {
+                    if (favorite.type === 'service') {
+                      onAddService(favorite.item, favorite.item.variants?.[0]?.id);
+                    } else {
+                      onAddProduct(favorite.item, favorite.item.variants?.[0]?.id);
+                    }
+                  }}
+                >
+                  <Star className="h-4 w-4 text-amber-500" fill="currentColor" />
+                  <span>{favorite.name}</span>
+                  <span className="text-xs text-neutral-500">₱{(favorite.price / 100).toLocaleString()}</span>
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-neutral-500">Tap the star on a service or product to add it here.</p>
+          )}
+        </section>
+
         {hasCatalogError && (
           <div className="mb-4 flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between" role="alert">
             <p>
@@ -442,8 +557,8 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
                       key={service.id}
                       service={service}
                       onAddService={onAddService}
-                      showVariants={showVariants}
-                      setShowVariants={setShowVariants}
+                      isFavorite={favoriteKeys.includes(`service:${service.id}`)}
+                      onToggleFavorite={() => toggleFavorite(`service:${service.id}`)}
                       viewMode={viewMode}
                     />
                   ))}
@@ -466,6 +581,8 @@ export function ServiceProductCatalog({ onAddService, onAddProduct, className }:
                       key={product.id}
                       product={product}
                       onAddProduct={onAddProduct}
+                      isFavorite={favoriteKeys.includes(`product:${product.id}`)}
+                      onToggleFavorite={() => toggleFavorite(`product:${product.id}`)}
                       showVariants={showVariants}
                       setShowVariants={setShowVariants}
                       viewMode={viewMode}

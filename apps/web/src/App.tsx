@@ -61,7 +61,11 @@ function RoleRoute({ children, adminOnly = false }: { children: React.ReactNode;
 
 function App() {
   useEffect(() => {
-    const onForbidden = () => toast.error('You do not have permission to do that.');
+    const onForbidden = (event: Event) => {
+      const detail = (event as CustomEvent<{ method?: string; url?: string }>).detail;
+      if (detail?.method?.toUpperCase() === 'GET' && detail.url?.includes('/products')) return;
+      toast.error('You do not have permission to do that.', { id: 'api-forbidden' });
+    };
     window.addEventListener('api-forbidden', onForbidden);
     return () => window.removeEventListener('api-forbidden', onForbidden);
   }, []);

@@ -1,5 +1,7 @@
 import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import { createHash, randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
@@ -7,12 +9,16 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { TokenPayload } from './interfaces/token-payload.interface';
 
+type AuthenticatedUser = NonNullable<Awaited<ReturnType<UsersService['findByEmail']>>>;
+type RefreshTokenPayload = TokenPayload & { exp: number };
+
 @Injectable()
 export class AuthService {
   constructor(
     private prisma: PrismaService,
     private usersService: UsersService,
     private jwtService: JwtService,
+    private config: ConfigService,
   ) {}
 
   async validateUser(email: string, password: string) {
@@ -30,8 +36,8 @@ export class AuthService {
     return user;
   }
 
-  async login(loginDto: LoginDto) {
-    const user = await this.validateUser(loginDto.email, loginDto.password);
+  async login(loginDto: LoginDto, authenticatedUser?: AuthenticatedUser) {
+    const user = authenticatedUser ?? await this.validateUser(loginDto.email, loginDto.password);
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -44,18 +50,15 @@ export class AuthService {
     }
 
     await this.usersService.updateLastLogin(user.id);
-
-    const payload: TokenPayload = {
-      sub: user.id,
-      email: user.email,
-      branchId: user.branchId,
-      roles: user.roles.map((ur) => ur.role.name),
-    };
-
-    const accessToken = this.jwtService.sign(payload);
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: process.env.REFRESH_TOKEN_SECRET,
-      expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d',
+    const tokens = this.createTokenPair(user, randomUUID());
+    await this.prisma.refreshSession.create({
+      data: {
+        sessionId: tokens.sessionId,
+        tokenHash: this.hashToken(tokens.refreshToken),
+        userId: user.id,
+        branchId: user.branchId,
+        expiresAt: tokens.expiresAt,
+      },
     });
 
     return {
@@ -64,10 +67,10 @@ export class AuthService {
         email: user.email,
         fullName: user.fullName,
         branchId: user.branchId,
-        roles: payload.roles,
+        roles: user.roles.map((userRole) => userRole.role.name),
       },
-      accessToken,
-      refreshToken,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
     };
   }
 
@@ -97,26 +100,68 @@ export class AuthService {
     return this.login({ email: registerDto.email, password: registerDto.password });
   }
 
-  async refreshToken(userId: string) {
-    const user = await this.usersService.findById(userId);
-    if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
+  async refreshToken(refreshToken: string) {
+    let payload: RefreshTokenPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, {
+        secret: this.config.getOrThrow<string>('REFRESH_TOKEN_SECRET'),
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid refresh token');
     }
 
-    const payload: TokenPayload = {
-      sub: user.id,
-      email: user.email,
-      branchId: user.branchId,
-      roles: user.roles.map((ur) => ur.role.name),
-    };
+    if (payload.tokenType !== 'refresh' || !payload.sid || !payload.sub) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
 
-    const accessToken = this.jwtService.sign(payload);
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: process.env.REFRESH_TOKEN_SECRET,
-      expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d',
+    const now = new Date();
+    const user = await this.prisma.user.findFirst({
+      where: { id: payload.sub, isActive: true, branchId: payload.branchId },
+      include: {
+        branch: true,
+        staffProfile: true,
+        roles: { include: { role: true } },
+      },
     });
+    if (!user) throw new UnauthorizedException('Invalid refresh token');
 
-    return { accessToken, refreshToken };
+    const session = await this.prisma.refreshSession.findFirst({
+      where: {
+        sessionId: payload.sid,
+        userId: user.id,
+        branchId: user.branchId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+    });
+    if (!session || session.tokenHash !== this.hashToken(refreshToken)) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    const tokens = this.createTokenPair(user, session.sessionId);
+    const rotated = await this.prisma.refreshSession.updateMany({
+      where: {
+        id: session.id,
+        tokenHash: this.hashToken(refreshToken),
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: {
+        tokenHash: this.hashToken(tokens.refreshToken),
+        expiresAt: tokens.expiresAt,
+      },
+    });
+    if (rotated.count !== 1) throw new UnauthorizedException('Refresh token has already been used');
+
+    return { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
+  }
+
+  async logout(userId: string, sessionId: string) {
+    if (!sessionId) throw new UnauthorizedException('Invalid access token');
+    await this.prisma.refreshSession.updateMany({
+      where: { sessionId, userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 
   async getProfile(userId: string) {
@@ -134,5 +179,37 @@ export class AuthService {
       branch: user.branch,
       roles: user.roles.map((ur) => ur.role.name),
     };
+  }
+
+  private createTokenPair(user: AuthenticatedUser, sessionId: string) {
+    const basePayload = {
+      sub: user.id,
+      email: user.email,
+      branchId: user.branchId,
+      roles: user.roles.map((userRole) => userRole.role.name),
+      sid: sessionId,
+    };
+    const accessToken = this.jwtService.sign({ ...basePayload, tokenType: 'access' });
+    const refreshToken = this.jwtService.sign(
+      { ...basePayload, tokenType: 'refresh' },
+      {
+        secret: this.config.getOrThrow<string>('REFRESH_TOKEN_SECRET'),
+        expiresIn: this.config.get<string>('REFRESH_TOKEN_EXPIRES_IN') || '7d',
+      },
+    );
+    const decoded = this.jwtService.decode(refreshToken);
+    if (!decoded || typeof decoded === 'string' || typeof decoded.exp !== 'number') {
+      throw new Error('Refresh token expiry was not encoded');
+    }
+    return {
+      sessionId,
+      accessToken,
+      refreshToken,
+      expiresAt: new Date(decoded.exp * 1000),
+    };
+  }
+
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
   }
 }

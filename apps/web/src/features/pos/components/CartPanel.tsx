@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Minus, Plus, Trash2, Tag, Percent, Tag as TagIcon, X } from 'lucide-react';
+import { Minus, Plus, Trash2, Tag, Percent, Tag as TagIcon, X, ShoppingBag } from 'lucide-react';
 import { useCartStore } from '../hooks/useCart';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -9,11 +9,12 @@ import { clsx } from 'clsx';
 
 interface CartPanelProps {
   onCheckout: () => void;
+  onBrowseCatalog: () => void;
   isProcessing: boolean;
   className?: string;
 }
 
-export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProps) {
+export function CartPanel({ onCheckout, onBrowseCatalog, isProcessing, className }: CartPanelProps) {
   const {
     items,
     clientName,
@@ -89,7 +90,7 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
 
   if (items.length === 0) {
     return (
-      <div className={clsx('w-full min-h-0 flex flex-col bg-white border-l border-neutral-200', className)}>
+      <div className={clsx('w-full flex flex-col bg-white border-l border-neutral-200', className)}>
         <div className="p-4 border-b border-neutral-200">
           <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
             <Tag className="h-5 w-5" />
@@ -101,7 +102,11 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
           <div className="text-center">
             <Tag className="mx-auto h-16 w-16 text-neutral-300 mb-4" />
             <p className="text-lg font-medium text-neutral-900">Cart is empty</p>
-            <p className="text-neutral-500 mt-1">Add services or products from the catalog</p>
+            <p className="text-neutral-500 mt-1">Choose a service or in-stock product to start a sale.</p>
+            <Button className="mt-4" onClick={onBrowseCatalog}>
+              <ShoppingBag className="h-4 w-4" />
+              Browse catalog
+            </Button>
           </div>
         </div>
 
@@ -117,9 +122,9 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
   }
 
   return (
-    <div className={clsx('w-full min-h-0 flex flex-col bg-white border-l border-neutral-200', className)}>
+    <div className={clsx('w-full flex flex-col bg-white border-l border-neutral-200', className)}>
       {/* Header */}
-      <div className="p-4 border-b border-neutral-200 bg-white sticky top-0 z-10">
+      <div className="p-4 border-b border-neutral-200 bg-white">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-neutral-900 flex items-center gap-2">
             <Tag className="h-5 w-5" />
@@ -152,7 +157,7 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
       </div>
 
       {/* Cart Items */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="p-4 space-y-3">
         {items.map((item) => {
           const basePrice = item.unitPrice * item.quantity;
           const discount = item.discountType === 'fixed'
@@ -493,7 +498,7 @@ export function CartPanel({ onCheckout, isProcessing, className }: CartPanelProp
       </div>
 
       {/* Totals & Checkout */}
-      <div className="p-4 border-t border-neutral-200 bg-white sticky bottom-0 z-10">
+      <div className="p-4 border-t border-neutral-200 bg-white">
         <Card className="mb-4">
           <CardContent className="space-y-3 pt-0">
             <div className="flex justify-between text-sm">

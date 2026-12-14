@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizePagination } from '../../common/utils/pagination';
 
@@ -17,14 +18,15 @@ export class AuditService {
     branchId: string;
     ipAddress?: string;
     userAgent?: string;
-  }) {
-    return this.prisma.auditLog.create({
+  }, transaction?: Prisma.TransactionClient) {
+    const client = transaction ?? this.prisma;
+    return client.auditLog.create({
       data: {
         action: data.action,
         entity: data.entity,
         entityId: data.entityId,
-        before: data.before,
-        after: data.after,
+        before: data.before === null ? Prisma.JsonNull : data.before,
+        after: data.after === null ? Prisma.JsonNull : data.after,
         metadata: data.metadata,
         userId: data.userId,
         branchId: data.branchId,

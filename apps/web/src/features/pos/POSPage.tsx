@@ -260,10 +260,10 @@ export function POSPage() {
           setReceiptData({
             order: {
               ...orderData,
-              id: serverData.data.id,
-              code: serverData.data.code,
-              createdAt: serverData.data.createdAt,
-              status: serverData.data.status,
+              id: serverData.id,
+              code: serverData.code,
+              createdAt: serverData.createdAt,
+              status: serverData.status,
             },
             branch: { name: 'El Buen Spa', address: '123 Main St', phone: '+63 9XX XXX XXXX' },
             staff: { name: 'Staff', employeeCode: 'STF001' },
@@ -318,9 +318,9 @@ export function POSPage() {
   }, [clearCart, setAppointment]);
 
   return (
-    <div className="h-[calc(100dvh-4rem)] min-h-0 flex flex-col overflow-hidden">
+    <div className="min-h-[calc(100dvh-4rem)] flex flex-col">
       {/* Header */}
-      <header className="flex flex-col gap-3 border-b border-neutral-200 bg-white p-3 sticky top-0 z-20 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white p-2 sm:flex-row sm:p-4">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold text-neutral-900 flex items-center gap-2">
             <ShoppingCart className="h-6 w-6 text-primary-600" />
@@ -384,7 +384,7 @@ export function POSPage() {
       </header>
 
       {/* Cash Session Banner */}
-      <CashSessionBanner className="mx-4 mt-3" />
+      <CashSessionBanner className="mx-3 mt-2 sm:mx-4 sm:mt-3" />
 
       {/* Error Toast */}
       {error && (
@@ -400,17 +400,19 @@ export function POSPage() {
       )}
 
       {/* Main Content */}
-      <div className="min-h-0 flex-1 flex overflow-hidden">
+      <div className="min-h-[24rem] flex-1 flex flex-col md:flex-row">
         {/* Left Panel - Catalog */}
-        <div className="flex-1 min-w-0 hidden lg:block lg:flex-1">
-          <ServiceProductCatalog
-            onAddService={handleAddService}
-            onAddProduct={handleAddProduct}
-            className="h-full"
-          />
+        <div className="hidden min-w-0 flex-1 flex-col gap-3 md:flex">
+          <div className="h-[70dvh] min-h-[24rem] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+            <ServiceProductCatalog
+              onAddService={handleAddService}
+              onAddProduct={handleAddProduct}
+              className="h-full min-h-0"
+            />
+          </div>
 
           {/* Quick Add-ons */}
-          <div className="p-4 border-t border-neutral-200 bg-white">
+          <div className="rounded-xl border border-neutral-200 bg-white p-4">
             <h3 className="text-sm font-semibold text-neutral-500 uppercase tracking-wider mb-3">Quick Add-ons</h3>
             <div className="flex flex-wrap gap-2">
               {quickAddOnServices.map((service) => (
@@ -438,7 +440,7 @@ export function POSPage() {
         </div>
 
         {/* Right Panel - Cart & Active Sessions */}
-        <div className="min-h-0 w-full lg:w-96 flex flex-col">
+        <div className="w-full flex flex-col md:w-[22rem] md:flex-none lg:w-96">
           {/* Active Sessions Panel */}
           {activeSessions.length > 0 && (
             <Card className="mb-3 overflow-hidden">
@@ -489,14 +491,15 @@ export function POSPage() {
 
           <CartPanel
             onCheckout={handleCheckout}
+            onBrowseCatalog={() => setShowCatalog(true)}
             isProcessing={isProcessing}
-            className="h-full flex-1"
+            className="flex-1"
           />
         </div>
       </div>
 
       {/* Mobile Catalog Toggle */}
-      <div className="lg:hidden border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
+      <div className="md:hidden border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
         <div className="p-3 flex items-center justify-between">
           <Button variant="secondary" size="sm" onClick={() => setShowCatalog(true)}>
             <ShoppingCart className="h-4 w-4 mr-1" />
@@ -510,14 +513,14 @@ export function POSPage() {
       </div>
 
       {showCatalog && (
-        <div className="fixed inset-0 z-[60] lg:hidden">
+        <div className="fixed inset-0 z-[60]">
           <button
             type="button"
             className="absolute inset-0 bg-black/50"
             aria-label="Close catalog"
             onClick={() => setShowCatalog(false)}
           />
-          <div className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col overflow-hidden rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)]">
+          <div className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col overflow-hidden rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] md:inset-8 md:max-h-none md:rounded-2xl">
             <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
               <h2 className="text-lg font-semibold text-neutral-900">Catalog</h2>
               <button

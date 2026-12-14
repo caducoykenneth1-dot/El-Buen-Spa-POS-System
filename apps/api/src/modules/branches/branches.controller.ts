@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { CreateBranchDto, UpdateBranchDto } from './dto/branch-input.dto';
 
 @ApiTags('branches')
 @Controller('branches')
@@ -33,14 +34,14 @@ export class BranchesController {
   @Post()
   @RequireRoles('owner')
   @ApiOperation({ summary: 'Create branch (owner only)' })
-  async create(@Body() data: any) {
+  async create(@Body() data: CreateBranchDto) {
     return this.branchesService.create(data);
   }
 
   @Patch(':id')
   @RequireRoles('owner')
   @ApiOperation({ summary: 'Update branch' })
-  async update(@Param('id') id: string, @Body() data: any) {
+  async update(@Param('id') id: string, @Body() data: UpdateBranchDto) {
     return this.branchesService.update(id, data);
   }
 

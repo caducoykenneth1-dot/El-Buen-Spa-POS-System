@@ -6,6 +6,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { StockMovementType } from '@prisma/client';
 import { RequireRoles } from '../../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { AdjustStockDto, CreateStockMovementDto, ReceiveStockDto } from './dto/stock-input.dto';
 
 @ApiTags('inventory')
 @Controller('stock')
@@ -49,19 +50,19 @@ export class StockController {
 
   @Post('movements')
   @ApiOperation({ summary: 'Create stock movement' })
-  async createMovement(@Body() data: any, @CurrentUser() user: any) {
+  async createMovement(@Body() data: CreateStockMovementDto, @CurrentUser() user: any) {
     return this.stockService.createMovement(user.branchId, user.sub, data);
   }
 
   @Post('adjust')
   @ApiOperation({ summary: 'Adjust stock level' })
-  async adjustStock(@Body() data: any, @CurrentUser() user: any) {
+  async adjustStock(@Body() data: AdjustStockDto, @CurrentUser() user: any) {
     return this.stockService.adjustStock(user.branchId, user.sub, data);
   }
 
   @Post('receive')
   @ApiOperation({ summary: 'Receive stock' })
-  async receiveStock(@Body() data: any, @CurrentUser() user: any) {
+  async receiveStock(@Body() data: ReceiveStockDto, @CurrentUser() user: any) {
     return this.stockService.receiveStock(user.branchId, user.sub, data);
   }
 }

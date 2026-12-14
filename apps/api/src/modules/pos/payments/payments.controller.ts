@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { AddPaymentDto, RefundPaymentDto } from './dto/payment-input.dto';
 
 @ApiTags('pos')
 @Controller('payments')
@@ -27,15 +28,15 @@ export class PaymentsController {
 
   @Post()
   @ApiOperation({ summary: 'Add payment to order' })
-  async addPayment(@Body() data: any, @CurrentUser() user: any) {
-    return this.paymentsService.addPayment(data.orderId, user.branchId, data);
+  async addPayment(@Body() data: AddPaymentDto, @CurrentUser() user: any) {
+    return this.paymentsService.addPayment(data.orderId, user.branchId, user.sub, data);
   }
 
   @Post(':orderId/refund')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('owner')
   @ApiOperation({ summary: 'Create refund' })
-  async refund(@Param('orderId') orderId: string, @Body() data: any, @CurrentUser() user: any) {
+  async refund(@Param('orderId') orderId: string, @Body() data: RefundPaymentDto, @CurrentUser() user: any) {
     return this.paymentsService.refund(orderId, user.branchId, user.sub, data);
   }
 

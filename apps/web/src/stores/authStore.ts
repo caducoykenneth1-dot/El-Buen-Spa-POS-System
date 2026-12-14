@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { clearSensitiveSessionData } from '../lib/sessionCleanup';
 
 interface User {
   id: string;
@@ -17,7 +18,7 @@ interface AuthState {
   isLoading: boolean;
   setAuth: (user: User, accessToken: string, refreshToken: string) => void;
   setTokens: (accessToken: string, refreshToken: string) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   setLoading: (loading: boolean) => void;
 }
 
@@ -33,8 +34,10 @@ export const useAuthStore = create<AuthState>()(
         set({ user, accessToken, refreshToken, isAuthenticated: true, isLoading: false }),
       setTokens: (accessToken, refreshToken) =>
         set({ accessToken, refreshToken }),
-      logout: () =>
-        set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, isLoading: false }),
+      logout: async () => {
+        set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, isLoading: false });
+        await clearSensitiveSessionData();
+      },
       setLoading: (isLoading) => set({ isLoading }),
     }),
     { name: 'spa-pos-auth', partialize: (state) => ({ user: state.user, accessToken: state.accessToken, refreshToken: state.refreshToken, isAuthenticated: state.isAuthenticated }) }

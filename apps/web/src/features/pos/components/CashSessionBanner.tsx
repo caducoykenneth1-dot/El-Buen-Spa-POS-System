@@ -24,7 +24,7 @@ export function CashSessionBanner({ className }: CashSessionBannerProps) {
   if (!cashSession) {
     return (
       <Card className={clsx('border-amber-200 bg-amber-50', className)}>
-        <CardContent className="p-4">
+        <CardContent className="p-2 sm:p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-amber-100 rounded-lg">
@@ -32,10 +32,10 @@ export function CashSessionBanner({ className }: CashSessionBannerProps) {
               </div>
               <div>
                 <p className="font-medium text-amber-900">No Active Cash Session</p>
-                <p className="text-sm text-amber-700">Open a cash session to start accepting cash payments</p>
+                <p className="hidden text-sm text-amber-700 sm:block">Open a cash session to start accepting cash payments</p>
               </div>
             </div>
-            <span className="text-sm text-amber-600">Use POS Settings to open session</span>
+            <span className="hidden text-sm text-amber-600 sm:block">Use POS Settings to open session</span>
           </div>
         </CardContent>
       </Card>

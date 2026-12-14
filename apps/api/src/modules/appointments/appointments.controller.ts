@@ -5,6 +5,12 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import {
+  CancelAppointmentDto,
+  CreateAppointmentDto,
+  UpdateAppointmentDto,
+  UpdateAppointmentStatusDto,
+} from './dto/appointment-input.dto';
 
 @ApiTags('appointments')
 @Controller('appointments')
@@ -62,20 +68,20 @@ export class AppointmentsController {
 
   @Post()
   @ApiOperation({ summary: 'Create appointment' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
+  async create(@Body() data: CreateAppointmentDto, @CurrentUser() user: any) {
     return this.appointmentsService.create(user.branchId, user.sub, data);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Reschedule or update a booked appointment' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async update(@Param('id') id: string, @Body() data: UpdateAppointmentDto, @CurrentUser() user: any) {
     return this.appointmentsService.update(id, user.branchId, data);
   }
 
   @Post(':id/status')
   @ApiOperation({ summary: 'Update appointment status' })
-  async updateStatus(@Param('id') id: string, @Body() body: { status: string; reason?: string }, @CurrentUser() user: any) {
-    return this.appointmentsService.updateStatus(id, user.branchId, user.sub, body.status as any, body.reason);
+  async updateStatus(@Param('id') id: string, @Body() body: UpdateAppointmentStatusDto, @CurrentUser() user: any) {
+    return this.appointmentsService.updateStatus(id, user.branchId, user.sub, body.status, body.reason);
   }
 
   @Post(':id/check-in')
@@ -98,7 +104,7 @@ export class AppointmentsController {
 
   @Post(':id/cancel')
   @ApiOperation({ summary: 'Cancel appointment' })
-  async cancel(@Param('id') id: string, @Body() body: { reason: string }, @CurrentUser() user: any) {
+  async cancel(@Param('id') id: string, @Body() body: CancelAppointmentDto, @CurrentUser() user: any) {
     return this.appointmentsService.cancel(id, user.branchId, user.sub, body.reason);
   }
 

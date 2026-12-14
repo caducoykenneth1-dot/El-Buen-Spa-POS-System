@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --color-primary: 34 197 94;
-  --color-primary-hover: 22 163 74;
+  --color-primary: 26 16 32;
+  --color-primary-hover: 21 12 26;
 }
 
 * {

@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { WebsocketGateway } from '../../../modules/websocket/websocket.gateway';
+import { AuditService } from '../../audit/audit.service';
 import { OrdersService } from './orders.service';
 
 describe('OrdersService.create', () => {
@@ -14,11 +15,14 @@ describe('OrdersService.create', () => {
   const prisma = {
     $transaction: jest.fn(),
     idempotencyKey: { findUnique: jest.fn() },
+    service: { findFirst: jest.fn() },
   };
   const websocket = { emitOrderCreated: jest.fn() };
+  const audit = { log: jest.fn().mockResolvedValue(null) };
   const service = new OrdersService(
     prisma as unknown as PrismaService,
     websocket as unknown as WebsocketGateway,
+    audit as unknown as AuditService,
   );
   const item = {
     type: 'SERVICE' as const,
@@ -26,12 +30,20 @@ describe('OrdersService.create', () => {
     quantity: 1,
     unitPrice: 10000,
     discount: 0,
-    taxRate: 0.12,
+    taxRate: 0.99,
+    serviceId: 'service-1',
   };
 
   beforeEach(() => {
     jest.clearAllMocks();
     transaction.order.findFirst.mockResolvedValue(null);
+    prisma.service.findFirst.mockResolvedValue({
+      id: 'service-1',
+      name: 'Massage',
+      basePrice: 10000,
+      taxRate: 0.12,
+      variants: [],
+    });
     transaction.order.create.mockResolvedValue({ id: 'order-1', code: 'ORD-20250101-0001' });
     transaction.order.update.mockImplementation(({ data }) => Promise.resolve({ id: 'order-1', ...data }));
     transaction.payment.create.mockResolvedValue({ id: 'payment-1' });
@@ -47,7 +59,12 @@ describe('OrdersService.create', () => {
     });
 
     expect(transaction.order.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ subtotal: 10000, taxTotal: 1200, total: 11200 }),
+      data: expect.objectContaining({
+        subtotal: 10000,
+        taxTotal: 1200,
+        total: 11200,
+        items: { create: [expect.objectContaining({ unitPrice: 10000, taxRate: 0.12 })] },
+      }),
     }));
     expect(transaction.order.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ paidTotal: 11200, balance: 0, status: 'PAID' }),
@@ -63,6 +80,16 @@ describe('OrdersService.create', () => {
       data: expect.objectContaining({ cashSessionId: 'cash-1', amount: 11200, type: 'SALE' }),
     }));
     expect(result.status).toBe('PAID');
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ORDER_CREATED',
+        entity: 'ORDER',
+        entityId: 'order-1',
+        userId: 'user-1',
+        branchId: 'branch-1',
+      }),
+      transaction,
+    );
   });
 
   it('records partial payments with an outstanding balance', async () => {
@@ -96,7 +123,7 @@ describe('OrdersService.create', () => {
   it('calculates tax after applying the full line discount', async () => {
     await service.create('branch-1', 'user-1', {
       items: [{ ...item, quantity: 2, discount: 1000 }],
-    });
+    }, true);
 
     expect(transaction.order.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
@@ -147,6 +174,36 @@ describe('OrdersService.create', () => {
     })).rejects.toBeInstanceOf(BadRequestException);
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a client-supplied catalog price that differs from the database price', async () => {
+    await expect(service.create('branch-1', 'user-1', {
+      items: [{ ...item, unitPrice: 1 }],
+    })).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unapproved client-supplied discount', async () => {
+    await expect(service.create('branch-1', 'user-1', {
+      items: [{ ...item, discount: 1000 }],
+    })).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('allows an approved price override but still uses the catalog tax rate', async () => {
+    await service.create('branch-1', 'user-1', {
+      items: [{ ...item, unitPrice: 9500 }],
+    }, true);
+
+    expect(transaction.order.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        subtotal: 9500,
+        taxTotal: 1140,
+        total: 10640,
+      }),
+    }));
   });
 
   it('rejects cash payments when no open cash session is supplied', async () => {

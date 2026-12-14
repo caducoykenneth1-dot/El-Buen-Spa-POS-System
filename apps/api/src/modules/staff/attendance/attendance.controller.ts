@@ -6,6 +6,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { AttendanceCheckInDto, AttendanceScanDto } from './dto/attendance-check-in.dto';
 import { RequireRoles } from '../../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { UpdateAttendanceDto, UpsertAttendanceDto } from './dto/attendance-input.dto';
 
 @ApiTags('attendance')
 @Controller('attendance')
@@ -28,20 +29,22 @@ export class AttendanceController {
 
   @Post()
   @ApiOperation({ summary: 'Upsert attendance record' })
-  async upsert(@Body() data: any, @CurrentUser() user: any) {
+  async upsert(@Body() data: UpsertAttendanceDto, @CurrentUser() user: any) {
     return this.attendanceService.upsert(user.branchId, data);
   }
 
   @Patch(':id')
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Update an attendance record' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
-    return this.attendanceService.update(id, user.branchId, data);
+  async update(@Param('id') id: string, @Body() data: UpdateAttendanceDto, @CurrentUser() user: any) {
+    return this.attendanceService.update(id, user.branchId, user.sub, data);
   }
 
   @Delete(':id')
+  @RequireRoles('manager')
   @ApiOperation({ summary: 'Delete an attendance record' })
   async delete(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.attendanceService.delete(id, user.branchId);
+    return this.attendanceService.delete(id, user.branchId, user.sub);
   }
 
   @Post('clock-in/:staffId')

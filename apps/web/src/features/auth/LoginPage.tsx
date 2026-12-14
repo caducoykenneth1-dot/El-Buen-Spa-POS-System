@@ -3,9 +3,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuthStore } from '../../stores/authStore';
+import { clearSensitiveSessionData, discardQueueItems, getQueueItemsForOtherIdentity } from '../../lib/sessionCleanup';
+import { processQueue } from '../../lib/syncQueue';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -44,7 +45,24 @@ export function LoginPage() {
     try {
       const response = await api.post<LoginResponse>('/auth/login', data);
       const { user, accessToken, refreshToken } = response.data;
+
+      const mismatchedQueue = await getQueueItemsForOtherIdentity(user);
+      if (mismatchedQueue.length > 0) {
+        const discard = window.confirm(
+          `${mismatchedQueue.length} offline item${mismatchedQueue.length === 1 ? '' : 's'} belong to a different or unknown account/branch. They cannot be synced as ${user.fullName}. Discard them to continue? Cancel to keep them and sign in as their original account.`,
+        );
+        if (!discard) {
+          setError('Sign-in cancelled. The offline items are still saved for their original account.');
+          return;
+        }
+        await discardQueueItems(mismatchedQueue);
+      }
+
+      await clearSensitiveSessionData();
       setAuth(user, accessToken, refreshToken);
+      void processQueue().catch((syncError) => {
+        console.error('Failed to resume offline sync after login', syncError);
+      });
       const isAdmin = user.roles.some((role) =>
         ['owner', 'manager', 'admin'].includes(role.toLowerCase()),
       );
@@ -57,11 +75,11 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-primary-600 px-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center pb-2">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-100">
-            <Sparkles className="h-7 w-7 text-primary-600" />
+          <div className="mx-auto mb-4">
+            <img src="/el-buen-logo.png" alt="El Buen Spa" className="mx-auto h-auto w-56 max-w-full" />
           </div>
           <CardTitle className="text-2xl">Welcome back</CardTitle>
           <p className="text-neutral-500">Sign in to your Spa POS account</p>

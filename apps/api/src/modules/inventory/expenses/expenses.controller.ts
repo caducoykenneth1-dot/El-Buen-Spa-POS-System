@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { ExpensesService } from './expenses.service';
 import { RequireRoles } from '../../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { CreateExpenseDto, UpdateExpenseDto } from './dto/expense-input.dto';
 
 @ApiTags('inventory')
 @Controller('expenses')
@@ -52,13 +53,13 @@ export class ExpensesController {
 
   @Post()
   @ApiOperation({ summary: 'Create an expense' })
-  create(@Body() data: any, @CurrentUser() user: any) {
+  create(@Body() data: CreateExpenseDto, @CurrentUser() user: any) {
     return this.expensesService.create(user.branchId, user.sub, data);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update an expense' })
-  update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  update(@Param('id') id: string, @Body() data: UpdateExpenseDto, @CurrentUser() user: any) {
     return this.expensesService.update(id, user.branchId, data);
   }
 

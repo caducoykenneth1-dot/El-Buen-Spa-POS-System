@@ -324,7 +324,7 @@ export function PaymentPanel({ onComplete, isOpen, onClose, isProcessing }: Paym
                 <div className="mt-3">
                   <div className="flex justify-between text-xs mb-1">
                     <span className="text-neutral-600">Allocated</span>
-                    <span className={isFullyPaid ? 'text-green-600' : 'text-neutral-900'} font-medium>
+                    <span className={clsx(isFullyPaid ? 'text-green-600' : 'text-neutral-900', 'font-medium')}>
                       ₱{(allocatedAmount / 100).toLocaleString()} / ₱{(grandTotal / 100).toLocaleString()}
                     </span>
                   </div>

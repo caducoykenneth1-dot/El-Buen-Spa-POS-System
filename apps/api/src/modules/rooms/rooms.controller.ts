@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { CreateRoomDto, UpdateRoomDto } from './dto/room-input.dto';
 
 @ApiTags('rooms')
 @Controller('rooms')
@@ -28,13 +29,13 @@ export class RoomsController {
 
   @Post()
   @ApiOperation({ summary: 'Create room' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
+  async create(@Body() data: CreateRoomDto, @CurrentUser() user: any) {
     return this.roomsService.create(user.branchId, data);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update room' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async update(@Param('id') id: string, @Body() data: UpdateRoomDto, @CurrentUser() user: any) {
     return this.roomsService.update(id, user.branchId, data);
   }
 

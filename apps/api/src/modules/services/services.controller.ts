@@ -7,6 +7,7 @@ import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import {
   CreateServiceDto,
+  CreateServiceConsumableDto,
   CreateServiceVariantDto,
   UpdateServiceDto,
   UpdateServiceVariantDto,
@@ -90,7 +91,7 @@ export class ServicesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('manager')
   @ApiOperation({ summary: 'Add service consumable' })
-  async addConsumable(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async addConsumable(@Param('id') id: string, @Body() data: CreateServiceConsumableDto, @CurrentUser() user: any) {
     return this.servicesService.addConsumable(id, user.branchId, data);
   }
 }

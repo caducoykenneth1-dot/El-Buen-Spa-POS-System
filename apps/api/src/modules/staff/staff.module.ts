@@ -6,9 +6,10 @@ import { AttendanceController } from './attendance/attendance.controller';
 import { CommissionsService } from './commissions/commissions.service';
 import { CommissionsController } from './commissions/commissions.controller';
 import { WebsocketModule } from '../websocket/websocket.module';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
-  imports: [WebsocketModule],
+  imports: [WebsocketModule, AuditModule],
   controllers: [StaffController, AttendanceController, CommissionsController],
   providers: [StaffService, AttendanceService, CommissionsService],
   exports: [StaffService, AttendanceService, CommissionsService],

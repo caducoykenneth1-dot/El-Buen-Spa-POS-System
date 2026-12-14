@@ -1,9 +1,13 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
+import { recordPrismaQuery } from './query-metrics';
 
 const RETRYABLE_CONNECTION_ERROR_CODES = new Set(['P1001', 'P1002', 'P1017']);
 const INITIAL_RETRY_DELAY_MS = 1000;
 const MAX_RETRY_DELAY_MS = 30000;
+type PrismaQueryClientOptions = Prisma.PrismaClientOptions & {
+  log: [{ level: 'query'; emit: 'event' }] | [];
+};
 
 function getErrorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('errorCode' in error)) {
@@ -14,8 +18,20 @@ function getErrorCode(error: unknown): string | undefined {
 }
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService extends PrismaClient<PrismaQueryClientOptions> implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
+
+  constructor() {
+    const queryMetricsEnabled = process.env.PERF_QUERY_METRICS === 'true';
+    const log: PrismaQueryClientOptions['log'] = queryMetricsEnabled
+      ? [{ emit: 'event', level: 'query' }]
+      : [];
+    super({ log });
+
+    if (queryMetricsEnabled) {
+      this.$on('query', (event) => recordPrismaQuery(event.duration));
+    }
+  }
 
   async onModuleInit(): Promise<void> {
     let retryDelayMs = INITIAL_RETRY_DELAY_MS;

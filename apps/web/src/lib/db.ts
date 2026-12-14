@@ -272,6 +272,8 @@ export interface SyncQueueItem {
   data: Record<string, unknown>;
   timestamp: number;
   retries: number;
+  creatorId?: string;
+  branchId?: string;
   lastError?: string;
 }
 
@@ -295,7 +297,7 @@ class SpaPosDatabase extends Dexie {
 
   constructor() {
     super('SpaPosDB');
-    this.version(1).stores({
+    const stores = {
       appointments: 'id, code, therapistId, startTime, status, synced',
       orders: 'id, code, clientId, status, cashSessionId, synced',
       cashSessions: 'id, code, branchId, status, synced',
@@ -311,7 +313,20 @@ class SpaPosDatabase extends Dexie {
       stockLevels: 'id, productId, branchId, synced',
       stockMovements: 'id, productId, branchId, type, synced',
       expenses: 'id, branchId, date, category, synced',
+      syncQueue: '++id, operation, entity, entityId, timestamp, retries, creatorId, branchId',
+    };
+    this.version(1).stores({
+      ...stores,
       syncQueue: '++id, operation, entity, entityId, timestamp, retries',
+    });
+    this.version(2).stores(stores).upgrade(async (transaction) => {
+      const queue = transaction.table('syncQueue');
+      const items = await queue.toArray();
+      await queue.bulkPut(items.map((item) => ({
+        ...item,
+        creatorId: item.creatorId ?? '',
+        branchId: item.branchId ?? '',
+      })));
     });
   }
 }

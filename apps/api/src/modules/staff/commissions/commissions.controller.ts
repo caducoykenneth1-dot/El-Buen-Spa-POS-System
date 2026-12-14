@@ -6,6 +6,19 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { PinApprovalService } from '../../auth/pin-approval.service';
+import { UnauthorizedException } from '@nestjs/common';
+import {
+  CreateCommissionRuleDto,
+  CreatePayrollCutoffDto,
+  UpdateCommissionRuleDto,
+} from './dto/commission-input.dto';
+import { IsString, MinLength } from 'class-validator';
+
+class CalculateCommissionDto {
+  @IsString()
+  @MinLength(1)
+  cutoffId: string;
+}
 
 @ApiTags('staff')
 @Controller('commissions')
@@ -25,8 +38,9 @@ export class CommissionsController {
 
   @Post('rules')
   @ApiOperation({ summary: 'Create commission rule' })
-  async createRule(@Body() data: any, @CurrentUser() user: any) {
+  async createRule(@Body() data: CreateCommissionRuleDto, @CurrentUser() user: any) {
     const { approvalId, ...ruleData } = data;
+    if (!approvalId) throw new UnauthorizedException('A current PIN approval is required to change commission rules');
     const approverId = await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'COMMISSION_RATE_CHANGE', 'new', ruleData);
     const result = await this.commissionsService.createRule(user.branchId, ruleData);
     await this.pinApproval.recordApprovedAction(user.sub, approverId, user.branchId, 'COMMISSION_RATE_CHANGE', 'new', { approvalId, after: result });
@@ -37,8 +51,9 @@ export class CommissionsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('receptionist')
   @ApiOperation({ summary: 'Update commission rule' })
-  async updateRule(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async updateRule(@Param('id') id: string, @Body() data: UpdateCommissionRuleDto, @CurrentUser() user: any) {
     const { approvalId, ...ruleData } = data;
+    if (!approvalId) throw new UnauthorizedException('A current PIN approval is required to change commission rules');
     const approverId = await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'COMMISSION_RATE_CHANGE', id, ruleData);
     const result = await this.commissionsService.updateRule(id, user.branchId, ruleData);
     await this.pinApproval.recordApprovedAction(user.sub, approverId, user.branchId, 'COMMISSION_RATE_CHANGE', id, { approvalId, after: result });
@@ -85,7 +100,7 @@ export class CommissionsController {
 
   @Post('calculate')
   @ApiOperation({ summary: 'Calculate commissions for cutoff' })
-  async calculate(@Body() body: { cutoffId: string }, @CurrentUser() user: any) {
+  async calculate(@Body() body: CalculateCommissionDto, @CurrentUser() user: any) {
     return this.commissionsService.calculateCommissions(body.cutoffId, user.branchId);
   }
 
@@ -106,7 +121,7 @@ export class CommissionsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @RequireRoles('owner')
   @ApiOperation({ summary: 'Create payroll cutoff' })
-  async createCutoff(@Body() data: any, @CurrentUser() user: any) {
+  async createCutoff(@Body() data: CreatePayrollCutoffDto, @CurrentUser() user: any) {
     return this.commissionsService.createCutoff(user.branchId, data);
   }
 

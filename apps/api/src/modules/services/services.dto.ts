@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import { IsBoolean, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class CreateServiceDto {
@@ -154,4 +155,15 @@ export class UpdateServiceVariantDto {
   @IsInt()
   @Min(0)
   sortOrder?: number;
+}
+
+export class CreateServiceConsumableDto {
+  @IsString()
+  @IsNotEmpty()
+  productId!: string;
+
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  quantity!: number;
 }

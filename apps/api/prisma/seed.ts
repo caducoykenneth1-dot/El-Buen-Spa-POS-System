@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { assertSeedAllowed } from '../src/config/seed-environment';
 
+assertSeedAllowed();
 const prisma = new PrismaClient();
 
 async function main() {

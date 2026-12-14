@@ -5,6 +5,12 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import {
+  AssignStaffServicesDto,
+  CreateStaffDto,
+  UpdateRotationPositionsDto,
+  UpdateStaffDto,
+} from './staff-input.dto';
 
 @ApiTags('staff')
 @Controller('staff')
@@ -49,13 +55,13 @@ export class StaffController {
 
   @Post()
   @ApiOperation({ summary: 'Create staff' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
+  async create(@Body() data: CreateStaffDto, @CurrentUser() user: any) {
     return this.staffService.create(user.branchId, data);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update staff' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async update(@Param('id') id: string, @Body() data: UpdateStaffDto, @CurrentUser() user: any) {
     return this.staffService.update(id, user.branchId, data);
   }
 
@@ -67,7 +73,7 @@ export class StaffController {
 
   @Post(':id/services')
   @ApiOperation({ summary: 'Assign services to staff' })
-  async assignServices(@Param('id') id: string, @Body() body: { serviceIds: string[] }, @CurrentUser() user: any) {
+  async assignServices(@Param('id') id: string, @Body() body: AssignStaffServicesDto, @CurrentUser() user: any) {
     return this.staffService.assignServices(id, user.branchId, body.serviceIds);
   }
 
@@ -76,7 +82,7 @@ export class StaffController {
   @RequireRoles('receptionist')
   @ApiOperation({ summary: 'Update therapist rotation positions' })
   async updateRotationPositions(
-    @Body() body: { updates: Array<{ id: string; rotationPosition: number }> },
+    @Body() body: UpdateRotationPositionsDto,
     @CurrentUser() user: any,
   ) {
     return this.staffService.updateRotationPositions(user.branchId, body.updates);

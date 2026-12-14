@@ -67,9 +67,7 @@ export function Header({ user, onLogout, onOpenMenu }: HeaderProps) {
             >
               <Menu className="h-6 w-6" />
             </button>
-            <h2 className="truncate text-base font-semibold text-neutral-900 sm:text-lg">
-              Spa POS
-            </h2>
+            <img src="/el-buen-logo.png" alt="El Buen Spa POS" className="h-auto max-h-8 w-36 object-contain object-left" />
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <InlineNetworkStatus />

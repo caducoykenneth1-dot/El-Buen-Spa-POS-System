@@ -3,6 +3,9 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { useAuthStore } from '../../stores/authStore';
+import { api } from '../../lib/api';
+import { toast } from 'sonner';
+import { db } from '../../lib/db';
 
 export function AppShell() {
   const location = useLocation();
@@ -10,6 +13,26 @@ export function AppShell() {
   const roles = user?.roles.map((role) => role.toLowerCase()) ?? [];
   const isAdmin = roles.some((role) => ['owner', 'manager', 'admin'].includes(role));
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  const handleLogout = async () => {
+    const queuedCount = await db.syncQueue.count();
+    if (queuedCount > 0) {
+      toast.info(`${queuedCount} offline item${queuedCount === 1 ? '' : 's'} kept for this account and branch. They will not sync under another account.`);
+    }
+
+    try {
+      await api.post('/auth/logout');
+    } catch {
+      toast.error('Could not confirm server logout. Your local session has been cleared.');
+    } finally {
+      try {
+        await logout();
+      } catch (cleanupError) {
+        console.error('Failed to clear private local data during logout', cleanupError);
+        toast.error('Local session ended, but some private offline data could not be cleared.');
+      }
+    }
+  };
 
   const navigation = [
     ...(isAdmin ? [{ href: '/dashboard', label: 'Dashboard', icon: 'LayoutDashboard' }] : []),
@@ -46,7 +69,7 @@ export function AppShell() {
       <div className="flex min-h-screen min-w-0 flex-col lg:pl-64">
         <Header
           user={user}
-          onLogout={logout}
+          onLogout={handleLogout}
           onOpenMenu={() => setIsSidebarOpen(true)}
         />
         <main className="min-w-0 flex-1 p-3 pb-24 sm:p-4 lg:p-6 lg:pb-6">

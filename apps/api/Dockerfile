@@ -1,68 +1,43 @@
-# Development stage
-FROM node:20-alpine AS development
+FROM node:20.19.5-alpine3.21 AS development
 
 WORKDIR /app
 
-# Install dependencies for native modules
 RUN apk add --no-cache python3 make g++ openssl
-
-# Copy package files
 COPY apps/api/package*.json ./
 COPY apps/api/prisma ./prisma/
-
-# Install dependencies
-RUN npm install
-
-# Generate Prisma client
-RUN npx prisma generate
-
-# Copy source code
+RUN npm ci && npx prisma generate
 COPY apps/api/ .
+RUN chown -R node:node /app
 
-# Expose port
+USER node
 EXPOSE 3001
-
-# Start development server
 CMD ["npm", "run", "start:dev"]
 
-# Production stage
-FROM node:20-alpine AS production
+FROM node:20.19.5-alpine3.21 AS build
 
 WORKDIR /app
 
-# Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init openssl
-
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nestjs -u 1001
-
-# Copy package files
+RUN apk add --no-cache python3 make g++ openssl
 COPY apps/api/package*.json ./
-
-# Install production dependencies only
-RUN npm install --only=production
-
-# Copy Prisma schema (for runtime migrations if needed)
 COPY apps/api/prisma ./prisma/
+RUN npm ci && npx prisma generate
+COPY apps/api/ .
+RUN npm run build
 
-# Copy generated Prisma client from development stage
-COPY --from=development /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=development /app/node_modules/@prisma ./node_modules/@prisma
+FROM node:20.19.5-alpine3.21 AS production
 
-# Copy built application
-COPY --chown=nestjs:nodejs apps/api/dist ./dist
+WORKDIR /app
 
-# Switch to non-root user
-USER nestjs
+RUN apk add --no-cache dumb-init openssl
+COPY apps/api/package*.json ./
+RUN npm ci --omit=dev
+COPY --from=build /app/prisma ./prisma
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=build /app/dist ./dist
 
-# Expose port
+USER 1001:1001
 EXPOSE 3001
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD node dist/health-check.js || exit 1
-
-# Start production server
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD node -e "require('http').get('http://127.0.0.1:3001/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "dist/main.js"]

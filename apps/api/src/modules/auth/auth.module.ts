@@ -9,6 +9,7 @@ import { LocalStrategy } from './strategies/local.strategy';
 import { UsersModule } from '../users/users.module';
 import { PinApprovalService } from './pin-approval.service';
 import { AuditModule } from '../audit/audit.module';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 
 @Global()
 @Module({
@@ -19,7 +20,7 @@ import { AuditModule } from '../audit/audit.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET'),
+        secret: configService.getOrThrow<string>('JWT_SECRET'),
         signOptions: {
           expiresIn: configService.get<string>('JWT_EXPIRES_IN') || '15m',
         },
@@ -28,7 +29,7 @@ import { AuditModule } from '../audit/audit.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, LocalStrategy, PinApprovalService],
-  exports: [AuthService, PinApprovalService],
+  providers: [AuthService, JwtStrategy, LocalStrategy, PinApprovalService, AuthRateLimitService],
+  exports: [AuthService, PinApprovalService, AuthRateLimitService],
 })
 export class AuthModule {}

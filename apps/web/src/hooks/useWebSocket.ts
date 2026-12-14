@@ -3,7 +3,8 @@ import io, { type Socket } from 'socket.io-client';
 import { useAuthStore } from '../stores/authStore';
 import { useWebSocketContext } from '../components/WebSocketContext';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_URL = import.meta.env.VITE_API_URL ||
+  (typeof window !== 'undefined' ? window.location.origin : '');
 const WS_URL = `${API_URL}/ws`;
 const subscriptionMap: Record<string, string> = {
   'therapist:status': 'subscribe:therapists',

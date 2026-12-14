@@ -15,7 +15,7 @@ export class ProductsService {
     lowStock?: boolean;
     page?: number;
     limit?: number;
-  }) {
+  }, includeCosts = false) {
     const { category, active, lowStock, search } = query;
     const where: any = { branchId };
     if (category) where.category = category;
@@ -50,7 +50,7 @@ export class ProductsService {
     }
 
     return {
-      data: products.map((product) => this.toProductDto(product)),
+      data: products.map((product) => this.toProductDto(product, includeCosts)),
       total: lowStock ? products.length : total,
       page: pagination.page,
       limit: pagination.limit,
@@ -58,13 +58,13 @@ export class ProductsService {
     };
   }
 
-  async findById(id: string, branchId: string) {
+  async findById(id: string, branchId: string, includeCosts = false) {
     const product = await this.prisma.product.findFirst({
       where: { id, branchId },
       include: { stock: true, movements: { take: 20, orderBy: { createdAt: 'desc' } } },
     });
     if (!product) throw new NotFoundException('Product not found');
-    return this.toProductDto(product);
+    return this.toProductDto(product, includeCosts);
   }
 
   async create(branchId: string, data: any) {
@@ -108,7 +108,7 @@ export class ProductsService {
       return created;
     });
 
-    return this.findById(product.id, branchId);
+    return this.findById(product.id, branchId, true);
   }
 
   async update(id: string, branchId: string, data: any) {
@@ -160,7 +160,7 @@ export class ProductsService {
 
       return updated;
     });
-    return this.findById(product.id, branchId);
+    return this.findById(product.id, branchId, true);
   }
 
   async delete(id: string, branchId: string) {
@@ -168,11 +168,31 @@ export class ProductsService {
     return this.prisma.product.update({ where: { id }, data: { isActive: false } });
   }
 
-  private toProductDto<T extends { stock: Array<{ minLevel: unknown; maxLevel: unknown }> }>(product: T) {
+  private toProductDto<T extends {
+    costPrice: unknown;
+    sku: string;
+    salePrice: unknown;
+    taxRate: unknown;
+    trackStock: boolean;
+    stock: Array<{ quantity: unknown; minLevel: unknown; maxLevel: unknown }>;
+    movements?: Array<unknown>;
+  }>(product: T, includeCosts: boolean) {
+    const { costPrice, movements, ...publicProduct } = product;
     const stockLevel = product.stock[0];
+    const stockQuantity = product.trackStock
+      ? stockLevel ? Number(stockLevel.quantity) : 0
+      : undefined;
     return {
-      ...product,
+      ...publicProduct,
+      ...(includeCosts ? { costPrice, ...(movements ? { movements } : {}) } : {}),
+      code: product.sku,
+      basePrice: Number(product.salePrice),
+      stockQuantity,
+      isRetail: true,
+      variants: [],
+      taxRate: Number(product.taxRate),
       minLevel: stockLevel ? Number(stockLevel.minLevel) : 0,
+      minStockLevel: stockLevel ? Number(stockLevel.minLevel) : 0,
       maxLevel: stockLevel?.maxLevel == null ? 0 : Number(stockLevel.maxLevel),
       stockLevel,
     };

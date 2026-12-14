@@ -39,6 +39,10 @@ coverage/
 # Docker
 .docker/
 
+# Database backups contain sensitive business data
+backups/
+infra/certs/
+
 # Prisma
 prisma/migrations/.migration_lock.toml
 

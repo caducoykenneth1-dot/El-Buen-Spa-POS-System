@@ -1,7 +1,21 @@
-import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { env, platform } from 'node:process';
 import path from 'path';
+import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+function parseBooleanEnv(value: string | undefined, name: string): boolean | undefined {
+  if (!value?.trim()) return undefined;
+  if (/^(1|true|yes|on)$/i.test(value.trim())) return true;
+  if (/^(0|false|no|off)$/i.test(value.trim())) return false;
+  throw new Error(`${name} must be a boolean value`);
+}
+
+const isWsl2 = platform === 'linux' && Boolean(env.WSL_DISTRO_NAME || env.WSL_INTEROP);
+const usePolling =
+  parseBooleanEnv(env.VITE_USE_POLLING, 'VITE_USE_POLLING') ??
+  parseBooleanEnv(env.CHOKIDAR_USEPOLLING, 'CHOKIDAR_USEPOLLING') ??
+  !isWsl2;
 
 export default defineConfig({
   plugins: [
@@ -13,10 +27,10 @@ export default defineConfig({
         name: 'El Buen Spa POS',
         short_name: 'Spa POS',
         description: 'Point of Sale system for El Buen Massage Center',
-        theme_color: '#1e3a5f',
-        background_color: '#f5f5f5',
+        theme_color: '#1a1020',
+        background_color: '#fafafa',
         display: 'standalone',
-        orientation: 'portrait-primary',
+        orientation: 'any',
         scope: '/',
         start_url: '/',
         icons: [
@@ -112,21 +126,6 @@ export default defineConfig({
               },
             },
           },
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 60 * 60 * 24,
-              },
-              networkTimeoutSeconds: 10,
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
         ],
         // Offline fallback
         navigateFallback: '/offline.html',
@@ -146,8 +145,9 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    allowedHosts: ['.trycloudflare.com'],
     watch: {
-      usePolling: true,
+      usePolling,
       interval: 1000,
     },
     proxy: {
@@ -155,7 +155,7 @@ export default defineConfig({
         target: 'http://api:3001',
         changeOrigin: true,
       },
-      '/ws': {
+      '/socket.io': {
         target: 'ws://api:3001',
         ws: true,
       },

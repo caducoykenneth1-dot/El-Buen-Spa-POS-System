@@ -1,5 +1,7 @@
 import { db, SyncQueueItem } from './db';
 import api from './api';
+import { useAuthStore } from '../stores/authStore';
+import { belongsToQueueIdentity } from './offlineQueuePolicy.js';
 
 const MAX_RETRIES = 5;
 
@@ -12,6 +14,8 @@ export function addToQueue<T extends object>(
   entityId: string,
   data: T
 ): Promise<number> {
+  const user = useAuthStore.getState().user;
+  if (!user) throw new Error('Cannot queue offline work without an authenticated user');
   const queueItem: Omit<SyncQueueItem, 'id'> = {
     operation,
     entity,
@@ -19,6 +23,8 @@ export function addToQueue<T extends object>(
     data: Object.fromEntries(Object.entries(data)),
     timestamp: Date.now(),
     retries: 0,
+    creatorId: user.id,
+    branchId: user.branchId,
   };
 
   return db.syncQueue.add(queueItem as SyncQueueItem);
@@ -61,6 +67,8 @@ async function getTable(entity: string) {
 
 async function processQueueItem(item: SyncQueueItem): Promise<boolean> {
   const { id, operation, entity, entityId, data, retries } = item;
+  const user = useAuthStore.getState().user;
+  if (!user || !belongsToQueueIdentity(item, user)) return false;
 
   try {
     let response: any;
@@ -379,13 +387,17 @@ function notifySyncFailure(entity: string, entityId: string, error: any): void {
 
 export async function processQueue(): Promise<void> {
   if (isProcessing || !navigator.onLine) return;
+  const user = useAuthStore.getState().user;
+  if (!user) return;
 
   isProcessing = true;
 
   try {
     const pendingItems = await db.syncQueue
-      .orderBy('timestamp')
-      .toArray();
+      .where('creatorId')
+      .equals(user.id)
+      .filter((item) => belongsToQueueIdentity(item, user))
+      .sortBy('timestamp');
 
     for (const item of pendingItems) {
       if (!navigator.onLine) break;

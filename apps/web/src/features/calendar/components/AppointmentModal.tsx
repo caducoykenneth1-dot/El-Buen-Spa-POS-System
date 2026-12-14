@@ -52,7 +52,8 @@ const appointmentSchema = z.object({
   isWalkIn: z.boolean().default(false),
 });
 
-type AppointmentFormData = z.infer<typeof appointmentSchema>;
+type AppointmentFormInput = z.input<typeof appointmentSchema>;
+type AppointmentFormData = z.output<typeof appointmentSchema>;
 
 export function AppointmentModal({
   isOpen,
@@ -128,7 +129,7 @@ export function AppointmentModal({
     setValue,
     reset,
     formState: { errors },
-  } = useForm<AppointmentFormData>({
+  } = useForm<AppointmentFormInput, unknown, AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
     defaultValues,
     mode: 'onChange',

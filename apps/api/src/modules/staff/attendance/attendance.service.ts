@@ -8,6 +8,7 @@ import {
   normalizeAttendanceStatus,
 } from './attendance-state';
 import { WebsocketGateway } from '../../../modules/websocket/websocket.gateway';
+import { AuditService } from '../../audit/audit.service';
 
 @Injectable()
 export class AttendanceService {
@@ -15,6 +16,7 @@ export class AttendanceService {
     private prisma: PrismaService,
     @Inject(forwardRef(() => WebsocketGateway))
     private websocketGateway: WebsocketGateway,
+    private audit: AuditService,
   ) {}
 
   async findAll(branchId: string, query: { dateFrom?: string; dateTo?: string; staffId?: string }) {
@@ -84,49 +86,100 @@ export class AttendanceService {
     });
   }
 
-  async update(id: string, branchId: string, data: {
+  async update(id: string, branchId: string, userId: string, data: {
     timeIn?: string | null;
     timeOut?: string | null;
     breakMin?: number;
     status?: AttendanceStatus;
     notes?: string | null;
   }) {
-    const record = await this.prisma.attendance.findFirst({
-      where: { id, staff: { branchId } },
-      select: { id: true, status: true, timeIn: true, timeOut: true },
-    });
-    if (!record) throw new NotFoundException('Attendance record not found');
+    return this.prisma.$transaction(async (tx) => {
+      const record = await tx.attendance.findFirst({
+        where: { id, staff: { branchId } },
+        select: {
+          id: true,
+          staffId: true,
+          date: true,
+          status: true,
+          timeIn: true,
+          timeOut: true,
+          breakMin: true,
+          notes: true,
+        },
+      });
+      if (!record) throw new NotFoundException('Attendance record not found');
 
-    const timeIn = data.timeIn !== undefined
-      ? (data.timeIn ? new Date(data.timeIn) : null)
-      : record.timeIn;
-    const timeOut = data.timeOut !== undefined
-      ? (data.timeOut ? new Date(data.timeOut) : null)
-      : record.timeOut;
-    assertValidAttendanceState(data.status ?? record.status, timeIn, timeOut);
+      const timeIn = data.timeIn !== undefined
+        ? (data.timeIn ? new Date(data.timeIn) : null)
+        : record.timeIn;
+      const timeOut = data.timeOut !== undefined
+        ? (data.timeOut ? new Date(data.timeOut) : null)
+        : record.timeOut;
+      assertValidAttendanceState(data.status ?? record.status, timeIn, timeOut);
 
-    return this.prisma.attendance.update({
-      where: { id },
-      data: {
-        ...(data.timeIn !== undefined ? { timeIn: data.timeIn ? new Date(data.timeIn) : null } : {}),
-        ...(data.timeOut !== undefined ? { timeOut: data.timeOut ? new Date(data.timeOut) : null } : {}),
-        ...(data.breakMin !== undefined ? { breakMin: data.breakMin } : {}),
-        ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.notes !== undefined
-          ? { notes: data.notes }
-          : data.status === 'PRESENT' || data.status === 'LATE' ? { notes: null } : {}),
-      },
-      include: { staff: true },
+      const updated = await tx.attendance.update({
+        where: { id },
+        data: {
+          ...(data.timeIn !== undefined ? { timeIn: data.timeIn ? new Date(data.timeIn) : null } : {}),
+          ...(data.timeOut !== undefined ? { timeOut: data.timeOut ? new Date(data.timeOut) : null } : {}),
+          ...(data.breakMin !== undefined ? { breakMin: data.breakMin } : {}),
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.notes !== undefined
+            ? { notes: data.notes }
+            : data.status === 'PRESENT' || data.status === 'LATE' ? { notes: null } : {}),
+        },
+        include: { staff: true },
+      });
+      await this.audit.log({
+        action: 'ATTENDANCE_UPDATED',
+        entity: 'ATTENDANCE',
+        entityId: id,
+        before: record,
+        after: {
+          id: updated.id,
+          staffId: updated.staffId,
+          date: updated.date,
+          status: updated.status,
+          timeIn: updated.timeIn,
+          timeOut: updated.timeOut,
+          breakMin: updated.breakMin,
+          notes: updated.notes,
+        },
+        userId,
+        branchId,
+      }, tx);
+      return updated;
     });
   }
 
-  async delete(id: string, branchId: string) {
-    const record = await this.prisma.attendance.findFirst({
-      where: { id, staff: { branchId } },
-      select: { id: true },
+  async delete(id: string, branchId: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const record = await tx.attendance.findFirst({
+        where: { id, staff: { branchId } },
+        select: {
+          id: true,
+          staffId: true,
+          date: true,
+          status: true,
+          timeIn: true,
+          timeOut: true,
+          breakMin: true,
+          notes: true,
+        },
+      });
+      if (!record) throw new NotFoundException('Attendance record not found');
+      const deleted = await tx.attendance.delete({ where: { id } });
+      await this.audit.log({
+        action: 'ATTENDANCE_DELETED',
+        entity: 'ATTENDANCE',
+        entityId: id,
+        before: record,
+        after: null,
+        userId,
+        branchId,
+      }, tx);
+      return deleted;
     });
-    if (!record) throw new NotFoundException('Attendance record not found');
-    return this.prisma.attendance.delete({ where: { id } });
   }
 
   async clockIn(staffId: string, branchId: string) {

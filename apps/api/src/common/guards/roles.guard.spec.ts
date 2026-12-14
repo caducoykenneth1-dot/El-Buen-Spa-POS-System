@@ -15,6 +15,15 @@ class ProtectedController {
   attendanceOperation() {}
 }
 
+@RequireRoles('manager')
+class ProductControllerRolePolicy {
+  @RequireRoles('receptionist')
+  list() {}
+
+  @RequireRoles('manager')
+  create() {}
+}
+
 describe('RolesGuard', () => {
   const guard = new RolesGuard(new Reflector());
 
@@ -43,5 +52,21 @@ describe('RolesGuard', () => {
   it('keeps owner and legacy admin access to owner-only actions', () => {
     expect(guard.canActivate(contextFor('ownerOnly', ['owner']))).toBe(true);
     expect(guard.canActivate(contextFor('ownerOnly', ['admin']))).toBe(true);
+  });
+
+  it('allows receptionist product reads without granting product management', () => {
+    const listContext = new ExecutionContextHost(
+      [{ user: { roles: ['receptionist'] } }],
+      ProductControllerRolePolicy,
+      ProductControllerRolePolicy.prototype.list,
+    );
+    const createContext = new ExecutionContextHost(
+      [{ user: { roles: ['receptionist'] } }],
+      ProductControllerRolePolicy,
+      ProductControllerRolePolicy.prototype.create,
+    );
+
+    expect(guard.canActivate(listContext)).toBe(true);
+    expect(() => guard.canActivate(createContext)).toThrow(ForbiddenException);
   });
 });

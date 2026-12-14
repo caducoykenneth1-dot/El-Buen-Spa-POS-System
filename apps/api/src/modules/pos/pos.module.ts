@@ -8,9 +8,10 @@ import { PaymentsController } from './payments/payments.controller';
 import { CashSessionsService } from './cash-sessions/cash-sessions.service';
 import { CashSessionsController } from './cash-sessions/cash-sessions.controller';
 import { WebsocketModule } from '../websocket/websocket.module';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
-  imports: [WebsocketModule],
+  imports: [WebsocketModule, AuditModule],
   controllers: [PosController, OrdersController, PaymentsController, CashSessionsController],
   providers: [PosService, OrdersService, PaymentsService, CashSessionsService],
   exports: [PosService, OrdersService, PaymentsService, CashSessionsService],

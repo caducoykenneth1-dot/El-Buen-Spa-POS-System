@@ -1,16 +1,19 @@
-import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 
-const MAX_ATTEMPTS = 5;
-const LOCK_MS = 15 * 60 * 1000;
 const APPROVAL_TTL_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class PinApprovalService {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private rateLimit: AuthRateLimitService,
+  ) {}
 
   async setPin(userId: string, branchId: string, pin: string) {
     if (!/^\d{4,8}$/.test(pin)) throw new UnauthorizedException('PIN must contain 4 to 8 digits');
@@ -23,18 +26,22 @@ export class PinApprovalService {
     });
   }
 
-  async approve(requesterId: string, branchId: string, pin: string, action: string, entityId: string, payload: unknown) {
+  async approve(
+    requesterId: string,
+    branchId: string,
+    pin: string,
+    action: string,
+    entityId: string,
+    payload: unknown,
+    ipAddress: string,
+  ) {
+    await this.rateLimit.consume([
+      { scope: 'pin-approval-user', value: requesterId },
+      { scope: 'pin-approval-ip', value: ipAddress },
+    ]);
     if (!['PRICE_OVERRIDE', 'COMMISSION_RATE_CHANGE', 'DELETE_COMPLETED_RECORD'].includes(action) || !entityId || payload === undefined || payload === null) {
       throw new UnauthorizedException('Unsupported PIN-protected operation');
     }
-    const now = Date.now();
-    const recentFailures = await this.prisma.auditLog.count({
-      where: {
-        action: 'PIN_FAILED', entity: 'PIN_ATTEMPT', entityId: requesterId, branchId,
-        createdAt: { gte: new Date(now - LOCK_MS) },
-      },
-    });
-    if (recentFailures >= MAX_ATTEMPTS) throw new HttpException('PIN attempts temporarily locked', HttpStatus.TOO_MANY_REQUESTS);
 
     const admins = await this.prisma.user.findMany({
       where: { branchId, isActive: true, roles: { some: { role: { name: { in: ['owner', 'manager', 'admin'] } } } } },
@@ -53,17 +60,22 @@ export class PinApprovalService {
     if (!approverId) {
       await this.audit.log({
         action: 'PIN_FAILED', entity: 'PIN_ATTEMPT', entityId: requesterId,
-        metadata: { requestedAction: action }, userId: requesterId, branchId,
+        metadata: { requestedAction: action }, userId: requesterId, branchId, ipAddress,
       });
       throw new UnauthorizedException('Invalid Owner/Manager PIN');
     }
+
+    await this.rateLimit.clear([
+      { scope: 'pin-approval-user', value: requesterId },
+      { scope: 'pin-approval-ip', value: ipAddress },
+    ]);
 
     const approvalId = randomUUID();
     const payloadHash = this.hashPayload(payload);
     await this.audit.log({
       action: 'PIN_APPROVED', entity: action, entityId,
       metadata: { requestedById: requesterId, approvedById: approverId, approvalId, payloadHash },
-      userId: requesterId, branchId,
+      userId: requesterId, branchId, ipAddress,
     });
     return { approvalId, approvedById: approverId };
   }

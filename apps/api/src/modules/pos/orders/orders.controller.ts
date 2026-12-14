@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, UnauthorizedException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
@@ -7,6 +7,7 @@ import { PinApprovalService } from '../../auth/pin-approval.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RequireRoles } from '../../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { AddOrderItemDto, CreateOrderDto, UpdateOrderItemDto, VoidOrderDto } from './dto/order-input.dto';
 
 @ApiTags('pos')
 @Controller('orders')
@@ -42,11 +43,16 @@ export class OrdersController {
 
   @Post()
   @ApiOperation({ summary: 'Create order' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
-    if (await this.hasPriceOverride(data.items ?? [], user.branchId)) {
+  async create(@Body() data: CreateOrderDto, @CurrentUser() user: any) {
+    const overridden = await this.hasPriceOverride(data.items ?? [], user.branchId);
+    if (overridden) {
       const { approvalId, ...approvalPayload } = data;
-      const approverId = this.isAdmin(user) ? undefined : await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'PRICE_OVERRIDE', 'new', approvalPayload);
-      const result = await this.ordersService.create(user.branchId, user.sub, data);
+      let approverId: string | undefined;
+      if (!this.isAdmin(user)) {
+        if (!approvalId) throw new UnauthorizedException('A current PIN approval is required for a price override');
+        approverId = await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'PRICE_OVERRIDE', 'new', approvalPayload);
+      }
+      const result = await this.ordersService.create(user.branchId, user.sub, data, true);
       if (approverId) await this.pinApproval.recordApprovedAction(user.sub, approverId, user.branchId, 'PRICE_OVERRIDE', 'new', { approvalId, orderId: result.id, after: result });
       return result;
     }
@@ -55,37 +61,37 @@ export class OrdersController {
 
   @Post(':id/items')
   @ApiOperation({ summary: 'Add item to order' })
-  async addItem(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async addItem(@Param('id') id: string, @Body() data: AddOrderItemDto, @CurrentUser() user: any) {
     const overridden = await this.hasPriceOverride([data], user.branchId);
     const { approvalId, ...itemData } = data;
-    const approverId = overridden && !this.isAdmin(user)
-      ? await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'PRICE_OVERRIDE', id, itemData)
-      : undefined;
-    const result = await this.ordersService.addItem(id, user.branchId, itemData);
+    let approverId: string | undefined;
+    if (overridden && !this.isAdmin(user)) {
+      if (!approvalId) throw new UnauthorizedException('A current PIN approval is required for a price override');
+      approverId = await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'PRICE_OVERRIDE', id, itemData);
+    }
+    const result = await this.ordersService.addItem(id, user.branchId, user.sub, itemData, overridden);
     if (approverId) await this.pinApproval.recordApprovedAction(user.sub, approverId, user.branchId, 'PRICE_OVERRIDE', id, { approvalId, after: result });
     return result;
   }
 
   @Patch(':id/items/:itemId')
   @ApiOperation({ summary: 'Update order item' })
-  async updateItem(@Param('id') id: string, @Param('itemId') itemId: string, @Body() data: any, @CurrentUser() user: any) {
+  async updateItem(@Param('id') id: string, @Param('itemId') itemId: string, @Body() data: UpdateOrderItemDto, @CurrentUser() user: any) {
     const current = await this.prisma.orderItem.findFirst({
       where: { id: itemId, orderId: id, order: { branchId: user.branchId } },
       include: { service: true, product: true, packageDef: true },
     });
-    let currentExpected = current?.service?.basePrice ?? current?.product?.salePrice ?? current?.packageDef?.price;
-    if (current?.service && data.variantId) {
-      const variant = await this.prisma.serviceVariant.findFirst({ where: { id: data.variantId, serviceId: current.service.id }, select: { price: true } });
-      currentExpected = variant?.price ?? currentExpected;
-    }
+    const currentExpected = current?.service?.basePrice ?? current?.product?.salePrice ?? current?.packageDef?.price;
     const chargeable = current?.type !== 'TIP';
     const overridden = (data.unitPrice !== undefined && chargeable && (currentExpected === undefined || data.unitPrice !== currentExpected))
       || (data.discount !== undefined && Number(data.discount) !== 0);
     const { approvalId, ...itemData } = data;
-    const approverId = overridden && !this.isAdmin(user)
-      ? await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'PRICE_OVERRIDE', id, itemData)
-      : undefined;
-    const result = await this.ordersService.updateItem(id, user.branchId, itemId, itemData);
+    let approverId: string | undefined;
+    if (overridden && !this.isAdmin(user)) {
+      if (!approvalId) throw new UnauthorizedException('A current PIN approval is required for a price override');
+      approverId = await this.pinApproval.validateApproval(approvalId, user.sub, user.branchId, 'PRICE_OVERRIDE', id, itemData);
+    }
+    const result = await this.ordersService.updateItem(id, user.branchId, user.sub, itemId, itemData, overridden);
     if (approverId) await this.pinApproval.recordApprovedAction(user.sub, approverId, user.branchId, 'PRICE_OVERRIDE', id, { approvalId, itemId, before: current, after: result });
     return result;
   }
@@ -93,7 +99,7 @@ export class OrdersController {
   @Delete(':id/items/:itemId')
   @ApiOperation({ summary: 'Remove item from order' })
   async removeItem(@Param('id') id: string, @Param('itemId') itemId: string, @CurrentUser() user: any) {
-    return this.ordersService.removeItem(id, user.branchId, itemId);
+    return this.ordersService.removeItem(id, user.branchId, user.sub, itemId);
   }
 
   private async hasPriceOverride(items: any[], branchId: string): Promise<boolean> {
@@ -126,7 +132,7 @@ export class OrdersController {
 
   @Post(':id/void')
   @ApiOperation({ summary: 'Void order' })
-  async voidOrder(@Param('id') id: string, @Body() body: { reason: string }, @CurrentUser() user: any) {
+  async voidOrder(@Param('id') id: string, @Body() body: VoidOrderDto, @CurrentUser() user: any) {
     const existing = await this.prisma.order.findFirst({ where: { id, branchId: user.branchId }, select: { status: true } });
     const completed = existing?.status === 'PAID' || existing?.status === 'REFUNDED';
     const { approvalId, ...approvalPayload } = body as any;

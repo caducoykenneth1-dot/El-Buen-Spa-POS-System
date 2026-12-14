@@ -5,6 +5,14 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import {
+  CreateClientConsentDto,
+  CreateClientDto,
+  CreateClientNoteDto,
+  UpdateClientConsentDto,
+  UpdateClientDto,
+  UpdateClientNoteDto,
+} from './dto/client-input.dto';
 
 @ApiTags('clients')
 @Controller('clients')
@@ -46,13 +54,13 @@ export class ClientsController {
 
   @Post()
   @ApiOperation({ summary: 'Create client' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
+  async create(@Body() data: CreateClientDto, @CurrentUser() user: any) {
     return this.clientsService.create(user.branchId, data);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update client' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async update(@Param('id') id: string, @Body() data: UpdateClientDto, @CurrentUser() user: any) {
     return this.clientsService.update(id, user.branchId, data);
   }
 
@@ -64,7 +72,7 @@ export class ClientsController {
 
   @Post(':id/notes')
   @ApiOperation({ summary: 'Add note to client' })
-  async addNote(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async addNote(@Param('id') id: string, @Body() data: CreateClientNoteDto, @CurrentUser() user: any) {
     return this.clientsService.addNote(id, user.branchId, user.sub, data);
   }
 
@@ -72,7 +80,7 @@ export class ClientsController {
   async updateNote(
     @Param('id') id: string,
     @Param('noteId') noteId: string,
-    @Body() data: any,
+    @Body() data: UpdateClientNoteDto,
     @CurrentUser() user: any,
   ) {
     return this.clientsService.updateNote(id, noteId, user.branchId, data);
@@ -85,7 +93,7 @@ export class ClientsController {
 
   @Post(':id/consents')
   @ApiOperation({ summary: 'Add consent record' })
-  async addConsent(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async addConsent(@Param('id') id: string, @Body() data: CreateClientConsentDto, @CurrentUser() user: any) {
     return this.clientsService.addConsent(id, user.branchId, data);
   }
 
@@ -93,7 +101,7 @@ export class ClientsController {
   async updateConsent(
     @Param('id') id: string,
     @Param('consentId') consentId: string,
-    @Body() data: any,
+    @Body() data: UpdateClientConsentDto,
     @CurrentUser() user: any,
   ) {
     return this.clientsService.updateConsent(id, consentId, user.branchId, data);

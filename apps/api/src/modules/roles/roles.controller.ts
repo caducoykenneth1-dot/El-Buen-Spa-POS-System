@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireRoles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { CreateRoleDto, UpdateRoleDto } from './dto/role-input.dto';
 
 @ApiTags('roles')
 @Controller('roles')
@@ -28,14 +29,14 @@ export class RolesController {
 
   @Post()
   @ApiOperation({ summary: 'Create role (owner only)' })
-  async create(@Body() data: any, @CurrentUser() user: any) {
+  async create(@Body() data: CreateRoleDto, @CurrentUser() user: any) {
     this.requireOwner(user);
     return this.rolesService.create(data);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update role (owner only)' })
-  async update(@Param('id') id: string, @Body() data: any, @CurrentUser() user: any) {
+  async update(@Param('id') id: string, @Body() data: UpdateRoleDto, @CurrentUser() user: any) {
     this.requireOwner(user);
     return this.rolesService.update(id, data);
   }

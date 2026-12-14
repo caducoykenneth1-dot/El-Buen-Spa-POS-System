@@ -35,8 +35,9 @@ interface Product {
   category: string;
   basePrice: number;
   taxRate: number;
-  stockQuantity: number;
-  minStockLevel: number;
+  stockQuantity?: number;
+  minStockLevel?: number;
+  trackStock?: boolean;
   variants: ProductVariant[];
   isActive: boolean;
   isRetail: boolean;
@@ -206,7 +207,9 @@ export const useCartStore = create<CartState>()(
       addProduct: (product: Product, variantId?: string) => {
         const variant = variantId ? product.variants?.find(v => v.id === variantId) : undefined;
         const price = variant?.price ?? product.basePrice;
-        const stock = variant?.stockQuantity ?? product.stockQuantity;
+        const stock = product.trackStock === false
+          ? undefined
+          : variant?.stockQuantity ?? product.stockQuantity;
         if (stock !== undefined && stock <= 0) return;
 
         set((state) => {

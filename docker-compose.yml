@@ -1,129 +1,49 @@
 services:
+  mysql:
+    image: mysql:8.4.7
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: spa_pos
+      MYSQL_USER: spa_user
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_ROOT_PASSWORD}\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-      target: development
+      target: production
+    restart: unless-stopped
     environment:
-      DATABASE_URL: mysql://spa_user:${DB_PASSWORD:-dev_password}@mysql:3306/spa_pos
-      JWT_SECRET: ${JWT_SECRET:-dev_secret_change_me}
-      JWT_EXPIRES_IN: 15m
-      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:-dev_refresh_secret}
-      REFRESH_TOKEN_EXPIRES_IN: 7d
-      NODE_ENV: development
+      DATABASE_URL: mysql://spa_user:${DB_PASSWORD:?Set DB_PASSWORD in .env}@mysql:3306/spa_pos
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Set REFRESH_TOKEN_SECRET in .env}
+      REFRESH_TOKEN_EXPIRES_IN: ${REFRESH_TOKEN_EXPIRES_IN:-7d}
+      NODE_ENV: production
+      PERF_QUERY_METRICS: ${PERF_QUERY_METRICS:-false}
       PORT: 3001
-      FRONTEND_URL: http://localhost:5173
-    volumes:
-      - ./apps/api/src:/app/src
-      - ./apps/api/prisma:/app/prisma
-      - ./apps/api/nest-cli.json:/app/nest-cli.json
-      - ./apps/api/package.json:/app/package.json
-      - ./apps/api/tsconfig.json:/app/tsconfig.json
-    ports:
-      - "3001:3001"
+      FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL in .env}
     depends_on:
       mysql:
         condition: service_healthy
-    command: npm run start:dev
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-      target: development
-    environment:
-      VITE_API_URL: http://localhost:3001
-      VITE_WS_URL: ws://localhost:3001
-      CHOKIDAR_USEPOLLING: "true"
-    volumes:
-      - ./apps/web/src:/app/src
-      - ./apps/web/public:/app/public
-      - ./apps/web/index.html:/app/index.html
-      - ./apps/web/package.json:/app/package.json
-      - ./apps/web/postcss.config.js:/app/postcss.config.js
-      - ./apps/web/tailwind.config.ts:/app/tailwind.config.ts
-      - ./apps/web/tsconfig.json:/app/tsconfig.json
-      - ./apps/web/tsconfig.node.json:/app/tsconfig.node.json
-      - ./apps/web/vite.config.ts:/app/vite.config.ts
-    ports:
-      - "5173:5173"
+      target: production
+    restart: unless-stopped
     depends_on:
-      - api
-    command: npm run dev
-
-  mysql:
-    image: mysql:8.4
-    environment:
-      MYSQL_DATABASE: spa_pos
-      MYSQL_USER: spa_user
-      MYSQL_PASSWORD: ${DB_PASSWORD:-dev_password}
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-dev_password}
-    ports:
-      - "127.0.0.1:3307:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  phpmyadmin:
-    image: phpmyadmin:5-apache
-    environment:
-      PMA_HOST: mysql
-      PMA_PORT: 3306
-    ports:
-      - "127.0.0.1:8080:80"
-    depends_on:
-      mysql:
+      api:
         condition: service_healthy
-
-  loki:
-    profiles:
-      - monitoring
-    image: grafana/loki:3.7.0
-    command: -config.file=/etc/loki/config.yaml
-    volumes:
-      - ./infra/loki-config.yaml:/etc/loki/config.yaml:ro
-      - loki_data:/loki
-    ports:
-      - "127.0.0.1:3100:3100"
-
-  alloy:
-    profiles:
-      - monitoring
-    image: grafana/alloy:v1.12.2
-    command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
-    volumes:
-      - ./infra/config.alloy:/etc/alloy/config.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - alloy_data:/var/lib/alloy/data
-    ports:
-      - "127.0.0.1:12345:12345"
-    depends_on:
-      - loki
-
-  grafana:
-    profiles:
-      - monitoring
-    image: grafana/grafana:12.3.1
-    environment:
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
-      GF_AUTH_DISABLE_LOGIN_FORM: "true"
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./infra/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/loki.yaml:ro
-      - ./infra/grafana-dashboards.yaml:/etc/grafana/provisioning/dashboards/spa-pos.yaml:ro
-      - ./infra/dashboards:/etc/grafana/dashboards:ro
-    ports:
-      - "127.0.0.1:3000:3000"
-    depends_on:
-      - loki
 
 volumes:
   mysql_data:
-  loki_data:
-  alloy_data:
-  grafana_data:
